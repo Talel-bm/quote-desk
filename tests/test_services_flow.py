@@ -1,66 +1,20 @@
 """End to end with the fake model: email -> run -> inbox -> approval -> outbox."""
 
-from datetime import datetime
-
-import pandas as pd
 import pytest
+from fakes import fake_deps
 
-from quote_desk.core.clock import FixedClock
-from quote_desk.intake.llm import FakeLLM
 from quote_desk.services import inbox
-from quote_desk.services.rfq import Deps, submit_rfq
-from quote_desk.services.worker import load_default_policy, run_once
+from quote_desk.services.rfq import submit_rfq
+from quote_desk.services.worker import run_once
 from quote_desk.storage import projections
 from quote_desk.storage.db import connect
 from quote_desk.storage.events import ConcurrencyError, verify_chain
-
-CUSTOMER = {
-    "customer_id": "C1",
-    "name": "Acme",
-    "segment": "utility",
-    "email_domain": "acme.com",
-    "contact_email": "buyer@acme.com",
-}
-JOBS = [
-    (75, "copper", 9000),
-    (150, "copper", 14000),
-    (75, "aluminum", 7000),
-    (500, "copper", 40000),
-]
-PRICES = pd.DataFrame(
-    {"month": ["2025-01", "2026-11"], "metal": ["copper", "copper"], "usd_per_kg": [9.0, 13.5]}
-)
-
-
-def history() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "job_id": f"J{i}",
-            "product_family": "transformer",
-            "kva": kva,
-            "winding": winding,
-            "quote_date": "2025-01-15",
-            "actual_unit_cost": cost,
-            "actual_material_cost": cost * 0.5,
-            "is_outlier": 0,
-            "description": f"XFMR {kva}KVA {winding}",
-        }
-        for i, (kva, winding, cost) in enumerate(JOBS)
-    )
 
 
 @pytest.fixture
 def setup(tmp_path):
     conn = connect(tmp_path / "app.sqlite")
-    deps = Deps(
-        llm=FakeLLM(),
-        policy=load_default_policy(),
-        history=history(),
-        prices=PRICES,
-        find_customer=lambda d: CUSTOMER if d == "acme.com" else None,
-        clock=FixedClock(datetime(2026, 11, 20, 9)),
-    )
-    return conn, deps
+    return conn, fake_deps()
 
 
 def only_item(conn):

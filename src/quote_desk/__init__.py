@@ -31,6 +31,9 @@ def main() -> None:
     cln.add_argument("--contract", help="reviewed contract .py file (it is run as Python)")
     cln.add_argument("--out", help="output folder")
     cln.add_argument("--demo", action="store_true", help="clean the field-service sample")
+
+    # App
+    commands.add_parser("serve", help="run the web app and API (http://127.0.0.1:8000)")
     args = parser.parse_args()
 
     # Imports live inside each branch so a command only loads what it needs.
@@ -62,3 +65,7 @@ def main() -> None:
         from quote_desk.foundation.cli import clean_command
 
         clean_command(args.source, args.contract, args.out, args.demo)
+    elif args.command == "serve":
+        from quote_desk.api.main import main as serve
+
+        serve()
