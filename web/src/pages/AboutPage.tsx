@@ -10,7 +10,7 @@ const REPO = 'https://github.com/Talel-bm/quote-desk'
 const FLOW = [
   {
     title: 'Read the request',
-    text: 'A model turns the email into a structured request: products, options, quantities. Its answer is checked against the product catalog and asked again (at most twice) if it is invalid. It has no tools: it can only return data.',
+    text: 'Claude Haiku 5.5 turns the email into a structured request: products, options, quantities. Its answer is checked against the product catalog and asked again (at most twice) if it is invalid; units and sizes are then normalized in code. It has no tools: it can only return data.',
   },
   {
     title: 'Check the sender and warnings',
@@ -144,7 +144,7 @@ export function AboutPage() {
           next steps deepen them one at a time.
         </p>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
-          <li><span className="font-medium">Built:</span> synthetic company data with deliberate mess; the Foundation cleaning engine and quality report; the event log, job queue and live updates; request reading with the keyless rules model; the cost model with a calibrated range and its backtest; the authority policy, inbox and outbox.</li>
+          <li><span className="font-medium">Built:</span> synthetic company data with deliberate mess; the Foundation cleaning engine and quality report; the event log, job queue and live updates; request reading with Claude Haiku 5.5, measured against a rules baseline on held-out emails; the cost model with a calibrated range and its backtest; the authority policy, inbox and outbox.</li>
           <li><span className="font-medium">Next:</span> local and hosted language models compared on a held-out set of emails; repricing open quotes when copper moves; agents that follow up over simulated days.</li>
           <li><span className="font-medium">Designed for later:</span> an acquired second plant on a different system, more product families and file formats, cross-plant matching of customers and parts.</li>
         </ul>
@@ -154,7 +154,7 @@ export function AboutPage() {
         <h2 className="text-xl font-semibold tracking-tight">Limitations</h2>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
           <li>The data is synthetic and its author wrote the simulator. Rules in the code stop the models from seeing how it was generated, but the limitation stays.</li>
-          <li>The public demo reads emails with a rules model, not an AI, so it understands common shorthand but not free-form prose.</li>
+          <li>The public demo reads emails with Claude Haiku 5.5 up to a daily limit, then with the rules model, which understands common shorthand but not free-form prose. The intake test emails are generated from templates, more regular than real ones.</li>
           <li>There is no login: the “acting as” choice stands in for real roles.</li>
           <li>Costs are tested on the same simulated world the model learned from (later periods only); a separately generated test world is planned.</li>
         </ul>

@@ -25,10 +25,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
     quotedesk_data_dir: Path = ROOT / "data" / "generated"
-    llm_provider: Literal["gemini", "ollama", "fake"] = "fake"
+    llm_provider: Literal["claude", "fake"] = "fake"
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-4-hydrogen"
     ollama_model: str = "qwen2.5:3b"
+    anthropic_api_key: SecretStr = SecretStr("")
+    anthropic_model: str = "claude-haiku-5-5"
+    llm_daily_limit: int = 300  # extractions per day on the public demo; then the rules model
 
 
 settings = Settings()
@@ -48,11 +51,14 @@ SEED = 42
 # shipped before it; the app prices quotes as of it.
 AS_OF = "2026-11-20"
 
-# LLM provider switch: "fake" (scripted, no key needed), "gemini" or "ollama".
+# LLM provider switch: "fake" (the rules extractor, no key needed) or "claude".
 LLM_PROVIDER = settings.llm_provider
 GEMINI_API_KEY = settings.gemini_api_key  # SecretStr: .get_secret_value() to use it
 GEMINI_MODEL = settings.gemini_model
 OLLAMA_MODEL = settings.ollama_model
+ANTHROPIC_API_KEY = settings.anthropic_api_key  # SecretStr
+ANTHROPIC_MODEL = settings.anthropic_model
+LLM_DAILY_LIMIT = settings.llm_daily_limit
 
 
 def ensure_data_dir() -> Path:

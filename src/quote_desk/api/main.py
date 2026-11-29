@@ -161,6 +161,18 @@ def create_app(
         path = config.DATA_DIR / "quebec" / "onboarding.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
+    @app.get("/api/intake-eval")
+    def get_intake_eval() -> dict:
+        """Reading models compared on generated emails (evals/results/intake_eval.json)."""
+        path = config.ROOT / "evals" / "results" / "intake_eval.json"
+        if not path.exists():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for split in ("dev", "heldout"):  # per-email detail stays in the file
+            for arm in data.get(split, []):
+                arm.pop("per_case", None)
+        return data
+
     @app.get("/api/model")
     def get_model() -> dict:
         """The champion cost model's identity and its backtest evidence (Measured, dev world)."""
