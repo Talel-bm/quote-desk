@@ -31,6 +31,29 @@ def load_csv_folder(folder: Path) -> dict[str, pd.DataFrame]:
 
 
 SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
+EXCEL_SUFFIXES = {".xlsx", ".xlsm"}
+
+
+def header_row(raw: pd.DataFrame) -> int:
+    """The row that holds the column names: the first one at least 60% as full as the
+    fullest row. Title lines ("ERP export of ...") and blank lines above it are skipped."""
+    filled = raw.notna().sum(axis=1)
+    return int((filled >= max(2, 0.6 * filled.max())).idxmax())
+
+
+def read_excel(path: Path) -> dict[str, pd.DataFrame]:
+    """Every sheet of a workbook as a table of text (the sheet name, lowercase, is the
+    table name), with its header row found automatically."""
+    tables = {}
+    for sheet, raw in pd.read_excel(path, sheet_name=None, header=None, dtype=str).items():
+        raw = raw.dropna(how="all").dropna(axis=1, how="all").reset_index(drop=True)
+        if raw.empty:
+            continue
+        top = header_row(raw)
+        df = raw.iloc[top + 1 :].reset_index(drop=True)
+        df.columns = [str(c).strip() for c in raw.iloc[top]]
+        tables[str(sheet).strip().lower()] = df
+    return tables
 
 
 def read_csv(path: Path) -> pd.DataFrame:
@@ -39,7 +62,7 @@ def read_csv(path: Path) -> pd.DataFrame:
 
 
 def load_source(path) -> dict[str, pd.DataFrame]:
-    """Load any supported source: a folder of CSVs, one CSV, or a SQLite file."""
+    """Load any supported source: a folder of CSVs, one CSV, an Excel workbook, or SQLite."""
     path = Path(path)
     if path.is_dir():
         tables = load_csv_folder(path)
@@ -47,8 +70,10 @@ def load_source(path) -> dict[str, pd.DataFrame]:
         tables = {path.stem: read_csv(path)}
     elif path.suffix.lower() in SQLITE_SUFFIXES:
         tables = load_sqlite(path)
+    elif path.suffix.lower() in EXCEL_SUFFIXES:
+        tables = read_excel(path)
     else:
-        raise ValueError(f"{path}: expected a folder of CSVs, a .csv file or a SQLite file")
+        raise ValueError(f"{path}: expected a folder of CSVs, a .csv, an Excel or a SQLite file")
     if not tables:
         raise ValueError(f"{path}: no tables found")
     return tables

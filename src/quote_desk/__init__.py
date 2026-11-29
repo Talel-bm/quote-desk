@@ -36,6 +36,7 @@ def main() -> None:
     commands.add_parser("forge-train", help="backtest, train and save the champion cost model")
     commands.add_parser("forge-backtest", help="print the pre-registered backtest")
     commands.add_parser("forge-oracle", help="eval: model vs the generator's oracles")
+    commands.add_parser("onboard-quebec", help="eval: onboard the acquired plant's workbook")
 
     # Workforce
     rep = commands.add_parser("reprice", help="re-check open quotes after a copper move")
@@ -89,6 +90,10 @@ def main() -> None:
 
         _, summary = backtest(cost_history(), load_planning())
         print(json.dumps(summary, indent=2, default=float))
+    elif args.command == "onboard-quebec":
+        from quote_desk.evals.onboarding import onboard
+
+        onboard()
     elif args.command == "forge-oracle":
         from quote_desk.evals.forge_oracle import report
 

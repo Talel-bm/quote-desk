@@ -61,6 +61,8 @@ uv run quote-desk clean --source PATH [--contract FILE]  # no --contract = auto 
 uv run quote-desk forge-train      # backtest + train + save the champion cost model (models/)
 uv run quote-desk forge-backtest   # the pre-registered backtest as JSON
 uv run quote-desk forge-oracle     # evals: model vs the generator's oracles
+uv run quote-desk reprice --copper 12   # re-check open quotes after a copper move
+uv run quote-desk onboard-quebec   # evals: generate the acquired plant's Excel export, onboard it, score it
 uv run quote-desk serve            # API + web app (HOST/PORT); build web/ first: cd web && npm run build
 uv run quote-desk fetch-commodities   # one-time refresh of real metal prices (needs internet)
 uv run pytest                # run all tests
