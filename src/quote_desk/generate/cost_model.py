@@ -24,10 +24,12 @@ LEARNING_EXPONENT = -0.15  # labor per unit falls as quantity rises: qty ** -0.1
 STEEL_DENSITY = 7850  # kg per cubic meter
 
 # --- What makes actual cost differ from the plan (hidden from the ERP) --------
-SUPPLIER_SPREAD = 0.06  # material bought ~6% above/below the index, job to job
+# Material spread comes from the suppliers (generate/supply.py: each supplier's price bias
+# and order-to-order noise, ~6% overall); `SUPPLIER_SPREAD` is only for standalone draws.
+SUPPLIER_SPREAD = 0.06
 LABOR_NOISE = 0.07  # normal job-to-job labor variation
 UNUSUAL_OPTION_NOISE = 0.06  # extra labor variation per rarely built option
-OVERTIME_SENSITIVITY = 0.8  # busy month at 110% load -> labor +8%
+OVERTIME_PREMIUM = 0.5  # overtime hours are paid x1.5 (the shop says how many there were)
 REWORK_RATE = 0.05  # share of jobs that fail test and are partly redone
 REWORK_RANGE = (1.2, 1.4)  # rework multiplies labor by this much
 OVERRUN_RATE = 0.02  # share of jobs with a major problem (e.g. coil scrapped)
@@ -133,11 +135,18 @@ def labor_hours(cfg: dict, qty: int) -> float:
 
 
 # --- Cost ---------------------------------------------------------------------
-def material_cost(cfg: dict, prices: dict[str, float]) -> float:
-    """Material cost per unit (US$) at the given metal prices ($/kg)."""
+def material_cost(
+    cfg: dict, prices: dict[str, float], hardware_price: float | None = None
+) -> float:
+    """Material cost per unit (US$) at the given metal prices ($/kg).
+
+    `prices` may carry a "sheet" price (what a supplier charged); otherwise sheet steel
+    is priced at its usual share of electrical steel. `hardware_price` replaces the kit's
+    standard cost when a supplier charged something else.
+    """
     m = materials(cfg)
     conductor_price = prices[cfg["winding"]] if cfg["product_family"] == "transformer" else 0.0
-    sheet_price = prices["electrical_steel"] * SHEET_STEEL_RATIO
+    sheet_price = prices.get("sheet", prices["electrical_steel"] * SHEET_STEEL_RATIO)
     metal = (
         m["conductor_kg"] * conductor_price
         + m["core_kg"] * prices["electrical_steel"]
@@ -148,7 +157,8 @@ def material_cost(cfg: dict, prices: dict[str, float]) -> float:
         finish_extra = {"powder gray": 0.0, "powder white": 0.05, "galvanized": 0.15}[
             cfg["finish"]
         ] * metal
-    return metal * SCRAP_FACTOR + finish_extra + HARDWARE_KITS[hardware_kit(cfg)]
+    kit = HARDWARE_KITS[hardware_kit(cfg)] if hardware_price is None else hardware_price
+    return metal * SCRAP_FACTOR + finish_extra + kit
 
 
 def labor_rate(years: float) -> float:
@@ -181,45 +191,73 @@ def unusual_options(cfg: dict) -> int:
     return sum([cfg["nema_rating"] == "NEMA 4", cfg["gauge"] == 12, cfg["finish"] == "galvanized"])
 
 
-def actual_unit_cost(
+def draw_effort(cfg: dict, rng: np.random.Generator, customer_factor: float = 1.0) -> dict:
+    """How much work this job really takes, relative to the routing (drawn when it is won).
+
+    The shop needs the true hours before it can schedule the job, so effort is drawn
+    first and priced later: customer-specific extra work, normal variation (larger for
+    rarely built options), occasional rework, and rare major overruns (which also scrap
+    material).
+    """
+    sigma = LABOR_NOISE + UNUSUAL_OPTION_NOISE * unusual_options(cfg)
+    hours_factor = customer_factor * rng.lognormal(0, sigma)
+    rework = bool(rng.random() < REWORK_RATE)
+    if rework:
+        hours_factor *= rng.uniform(*REWORK_RANGE)
+    overrun = bool(rng.random() < OVERRUN_RATE)
+    overrun_factor = float(rng.uniform(*OVERRUN_RANGE)) if overrun else 1.0
+    return {
+        "hours_factor": float(hours_factor * overrun_factor),
+        "overrun_factor": overrun_factor,
+        "rework": rework,
+        "overrun": overrun,
+    }
+
+
+def job_unit_cost(
     cfg: dict,
     qty: int,
-    prices: dict[str, float],
-    rng: np.random.Generator,
-    years: float = 0.0,
-    shop_load: float = 1.0,
-    customer_factor: float = 1.0,
+    paid_prices: dict[str, float],
+    years: float,
+    effort: dict,
+    overtime_share: float = 0.0,
+    hardware_price: float | None = None,
 ) -> dict:
-    """What a job really cost per unit. Starts from the plan, then adds what the
-    ERP never records:
+    """What a job really cost per unit, once it is built.
 
-    - supplier prices that differ from the index (material noise),
-    - customer-specific extra work (`customer_factor`, fixed per customer),
-    - overtime and rushing when the shop is busy (`shop_load` above 1.0),
-    - normal labor variation, larger for rarely built options,
-    - occasional rework, and rare major overruns.
+    Material at the prices its suppliers charged (scrapped again on a major overrun);
+    labor = planned hours x effort x the labor rate, with overtime hours paid x1.5;
+    overhead as a share of labor. Nothing here is recorded in the ERP except the totals.
     """
-    cost = expected_unit_cost(cfg, qty, prices, years)
-    material = cost["material"] * rng.lognormal(0, SUPPLIER_SPREAD)
-
-    overtime = 1 + OVERTIME_SENSITIVITY * max(0.0, shop_load - 1)
-    sigma = LABOR_NOISE + UNUSUAL_OPTION_NOISE * unusual_options(cfg)
-    labor = cost["labor"] * customer_factor * overtime * rng.lognormal(0, sigma)
-
-    rework = rng.random() < REWORK_RATE
-    if rework:
-        labor *= rng.uniform(*REWORK_RANGE)
-    overrun = rng.random() < OVERRUN_RATE
-    if overrun:
-        factor = rng.uniform(*OVERRUN_RANGE)
-        material, labor = material * factor, labor * factor
-
+    material = material_cost(cfg, paid_prices, hardware_price) * effort["overrun_factor"]
+    labor = labor_hours(cfg, qty) * labor_rate(years) * effort["hours_factor"]
+    labor *= 1 + OVERTIME_PREMIUM * overtime_share
     overhead = labor * OVERHEAD_RATE
     return {
         "material": material,
         "labor": labor,
         "overhead": overhead,
         "total": material + labor + overhead,
-        "rework": rework,
-        "overrun": overrun,
+        "rework": effort["rework"],
+        "overrun": effort["overrun"],
     }
+
+
+def actual_unit_cost(
+    cfg: dict,
+    qty: int,
+    prices: dict[str, float],
+    rng: np.random.Generator,
+    years: float = 0.0,
+    overtime_share: float = 0.0,
+    customer_factor: float = 1.0,
+) -> dict:
+    """A standalone draw of a job's actual cost, without a world around it (tests, demos).
+
+    Same rules as the world: the supplier spread is drawn here as one lognormal on the
+    index prices instead of coming from purchase orders.
+    """
+    spread = rng.lognormal(0, SUPPLIER_SPREAD)
+    paid = {metal: price * spread for metal, price in prices.items()}
+    effort = draw_effort(cfg, rng, customer_factor)
+    return job_unit_cost(cfg, qty, paid, years, effort, overtime_share)

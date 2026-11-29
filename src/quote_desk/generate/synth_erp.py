@@ -4,7 +4,10 @@
 them to data/generated/erp.sqlite. Same seed -> same database.
 """
 
+import heapq
 import sqlite3
+from dataclasses import dataclass
+from dataclasses import field as dc_field
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +15,7 @@ import pandas as pd
 from faker import Faker
 
 from quote_desk import config
-from quote_desk.generate import commodity
+from quote_desk.generate import commodity, shop, supply
 from quote_desk.generate import cost_model as cm
 
 HISTORY_START = pd.Timestamp("2023-11-01")
@@ -252,6 +255,7 @@ def make_routings(catalog: pd.DataFrame) -> pd.DataFrame:
                     "part_number": item["part_number"],
                     "op_seq": n * 10,
                     "operation": op,
+                    "work_center": shop.OPERATION_WC[op],
                     "labor_hours": round(labor, 2),
                     "machine_hours": round(machine, 2),
                 }
@@ -336,21 +340,148 @@ def years_since_start(date) -> float:
     return (pd.Timestamp(date) - HISTORY_START).days / 365.25
 
 
-def make_shop_load(rng, months: pd.Series) -> dict[str, float]:
-    """How busy the factory is each month (1.0 = normal, 1.2 = 20% over capacity).
+# --- Orders: buying parts and building in the shop (Step 4b) --------------------
+ORDER_LAG_DAYS = (3, 15)  # a won quote becomes an order 3-14 days later
+# The planners' standard promise to the customer, whatever the backlog (what a lead-time
+# model will have to beat in Step 6b).
+PROMISED_LEAD_DAYS = {"transformer": 56, "enclosure": 28}
 
-    Busy and quiet spells last a few months: each month keeps 75% of last
-    month's deviation and adds some randomness. Not stored in the ERP.
+
+@dataclass
+class Order:
+    """A won job on its way through purchasing and the shop (generator state)."""
+
+    job_index: int  # row in the jobs list
+    job_id: str
+    order_date: pd.Timestamp
+    cfg: dict
+    qty: int
+    effort: dict
+    lines: list[dict]  # purchase-order lines (supply.place_order)
+    ready: pd.Timestamp  # the day the last part arrived
+    start_week: int
+    end_week: int
+    hours: float
+
+
+def purchase_lines(cfg: dict, qty: int) -> list[tuple[str, float, str]]:
+    """What purchasing buys for one job: the BOM for `qty` units, scrap allowance included."""
+    m = cm.materials(cfg)
+    lines = []
+    if cfg["product_family"] == "transformer":
+        conductor = "CU-COND" if cfg["winding"] == "copper" else "AL-COND"
+        lines += [(conductor, m["conductor_kg"]), ("ESTEEL", m["core_kg"])]
+    lines.append(("SHEET", m["sheet_kg"]))
+    out = [(part, round(kg * qty * cm.SCRAP_FACTOR, 1), "kg") for part, kg in lines]
+    return out + [(cm.hardware_kit(cfg), float(qty), "ea")]
+
+
+def shop_operations(cfg: dict, qty: int, effort: dict) -> list[tuple[str, float]]:
+    """True hours per routing operation for the whole job, mapped to work centers.
+
+    Routing hours per unit, after the learning curve, times the job's drawn effort.
     """
-    load, deviation = {}, 0.0
-    for month in months:
-        deviation = 0.75 * deviation + rng.normal(0, 0.08)
-        load[month] = 1.0 + deviation
-    return load
+    batch = qty * qty**cm.LEARNING_EXPONENT
+    return [
+        (shop.OPERATION_WC[op], labor * batch * effort["hours_factor"])
+        for op, labor, _ in cm.routing(cfg)
+    ]
 
 
-def make_jobs(rng, customers, catalog, prices, shop_load, n_jobs: int) -> pd.DataFrame:
-    """Three years of quotes: config, quantity, price, won/lost, and actual costs if won."""
+def first_work_week(ready: pd.Timestamp) -> int:
+    """Parts arriving on a weekend are worked from the next Monday."""
+    week = shop.week_of(ready)
+    return week + 1 if ready.weekday() >= 5 else week
+
+
+def start_order(rng, world: "World", job_index, job_id, order_date, cfg, qty, customer_factor):
+    """Buy every part from a supplier, then book the job in the shop when the parts are in."""
+    lines = [
+        supply.place_order(rng, world.suppliers, part, q, uom, order_date, world.prices,
+                           cm.HARDWARE_KITS)
+        for part, q, uom in purchase_lines(cfg, qty)
+    ]  # fmt: skip
+    ready = max(line["arrival"] for line in lines)
+    effort = cm.draw_effort(cfg, rng, customer_factor)
+    ops = shop_operations(cfg, qty, effort)
+    start = first_work_week(ready)
+    end = world.floor.run_job(job_id, ops, shop.week_start(start))
+    order = Order(job_index, job_id, order_date, cfg, qty, effort, lines, ready, start, end,
+                  sum(h for _, h in ops))  # fmt: skip
+    world.orders.append(order)
+    return order
+
+
+@dataclass
+class World:
+    """Everything the history simulation carries from one quote to the next."""
+
+    suppliers: list
+    prices: pd.DataFrame
+    floor: shop.Shop = dc_field(default_factory=shop.Shop)
+    pending: list = dc_field(default_factory=list)  # heap of (order_date, job_index, args)
+    orders: list[Order] = dc_field(default_factory=list)
+
+    def release(self, rng, until) -> None:
+        """Turn every won quote whose order date has come into an order, oldest first (FIFO)."""
+        while self.pending and self.pending[0][0] <= until:
+            _, _, args = heapq.heappop(self.pending)
+            start_order(rng, self, *args)
+
+
+def ship_date_of(order: Order) -> pd.Timestamp:
+    """Friday of the week the last operation ended, plus packing and pickup."""
+    friday = shop.week_start(order.end_week) + pd.Timedelta(days=4)
+    return friday + pd.Timedelta(days=shop.SHIP_DAYS_AFTER_FINISH)
+
+
+def paid_prices(order: Order, prices) -> tuple[dict, float | None]:
+    """The metal prices and the kit price this job's suppliers actually charged."""
+    paid = dict(commodity.prices_on(prices, order.order_date))
+    metal_key = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel",
+                 "SHEET": "sheet"}  # fmt: skip
+    kit_price = None
+    for line in order.lines:
+        if line["part_number"] in metal_key:
+            paid[metal_key[line["part_number"]]] = line["unit_price"]
+        else:
+            kit_price = line["unit_price"]
+    return paid, kit_price
+
+
+def finish_order(rng, order: Order, row: dict, world: World) -> None:
+    """Fill the job's ship date and, if it shipped before today, its actual costs."""
+    row["order_date"] = iso(order.order_date)
+    family = order.cfg["product_family"]
+    row["promised_ship_date"] = iso(
+        order.order_date + pd.Timedelta(days=PROMISED_LEAD_DAYS[family])
+    )
+    ship = ship_date_of(order)
+    if ship >= TODAY:  # still in the shop or waiting for parts: no cost yet (audit B2)
+        return
+    paid, kit = paid_prices(order, world.prices)
+    overtime = world.floor.overtime_share(order.job_id)
+    years = years_since_start(row["quote_date"])
+    actual = cm.job_unit_cost(order.cfg, order.qty, paid, years, order.effort, overtime, kit)
+    row["ship_date"] = iso(ship)
+    row["actual_material_cost"] = round(actual["material"] * order.qty, 2)
+    row["actual_labor_cost"] = round(actual["labor"] * order.qty, 2)
+    row["actual_unit_cost"] = round(actual["total"], 2)
+    if actual["overrun"]:
+        row["notes"] = "major problem - parts scrapped and rebuilt"
+    elif actual["rework"] and rng.random() < 0.7:
+        row["notes"] = "rework after failed test - retested OK"
+
+
+def make_jobs(
+    rng, customers, catalog, prices, suppliers, estimator_biases, n_jobs: int
+) -> tuple[pd.DataFrame, World]:
+    """Three years of quotes and the orders they became.
+
+    Quotes come in date order. Before each quote, every won quote whose order date has
+    come is released to purchasing and the shop (FIFO), so the estimators feel the real
+    booked load when they price, and ship dates come out of the queue.
+    """
     span_days = (HISTORY_END - HISTORY_START).days
     quote_dates = sorted(
         HISTORY_START + pd.to_timedelta(rng.integers(0, span_days + 1, n_jobs), "D")
@@ -362,11 +493,13 @@ def make_jobs(rng, customers, catalog, prices, shop_load, n_jobs: int) -> pd.Dat
     weights = {fam: popularity(len(items), rng) for fam, items in by_family.items()}
     cust_weights = (customers["_volume"] / customers["_volume"].sum()).to_numpy()
 
-    biases = rng.lognormal(0, ESTIMATOR_BIAS_SIGMA, N_ESTIMATORS)
     last_estimate: dict[str, float] = {}  # part number -> last estimated unit cost
+    world = World(suppliers=suppliers, prices=prices)
+    factor_of = dict(zip(customers["customer_id"], customers["_labor_factor"], strict=True))
 
     rows = []
     for i, quote_date in enumerate(quote_dates):
+        world.release(rng, quote_date)
         cust = customers.iloc[rng.choice(len(customers), p=cust_weights)]
         family = "transformer" if rng.random() < cust["_p_transformer"] else "enclosure"
         item = by_family[family].iloc[rng.choice(len(by_family[family]), p=weights[family])]
@@ -383,54 +516,153 @@ def make_jobs(rng, customers, catalog, prices, shop_load, n_jobs: int) -> pd.Dat
             cust["segment"],
             prices,
             rng,
-            bias=biases[rng.integers(N_ESTIMATORS)],
-            workload=shop_load[quote_date.strftime("%Y-%m")],
+            bias=estimator_biases[rng.integers(N_ESTIMATORS)],
+            workload=world.floor.booked_load(quote_date),
             anchor=last_estimate.get(item["part_number"]),
         )
         last_estimate[item["part_number"]] = est_cost
         won = rng.random() < win_probability(quoted, competitor_price(true_cost, rng))
 
-        row = {
-            "job_id": f"J{100001 + i}",
-            "customer_id": cust["customer_id"],
-            "part_number": item["part_number"],
-            "quantity": qty,
-            "quote_date": iso(quote_date),
-            "requested_ship_date": iso(quote_date + pd.Timedelta(days=int(rng.integers(21, 61)))),
-            "ship_date": None,
-            "quoted_unit_price": quoted,
-            "status": "won" if won else "lost",
-            "actual_material_cost": None,
-            "actual_labor_cost": None,
-            "actual_unit_cost": None,
-            "notes": None,
-        }
-        ship = quote_date + pd.Timedelta(days=int(rng.integers(30, 91)))
-        if won and ship < TODAY:  # won and shipped: its actual cost is known (audit B2)
-            actual = cm.actual_unit_cost(
-                cfg,
-                qty,
-                prices_now,
-                rng,
-                years=years,
-                shop_load=shop_load[quote_date.strftime("%Y-%m")],
-                customer_factor=cust["_labor_factor"],
-            )
-            row["ship_date"] = iso(ship)
-            row["actual_material_cost"] = round(actual["material"] * qty, 2)
-            row["actual_labor_cost"] = round(actual["labor"] * qty, 2)
-            row["actual_unit_cost"] = round(actual["total"], 2)
-            if actual["overrun"]:
-                row["notes"] = "major problem - parts scrapped and rebuilt"
-            elif actual["rework"] and rng.random() < 0.7:
-                row["notes"] = "rework after failed test - retested OK"
+        job_id = f"J{100001 + i}"
+        rows.append(
+            {
+                "job_id": job_id,
+                "customer_id": cust["customer_id"],
+                "part_number": item["part_number"],
+                "quantity": qty,
+                "quote_date": iso(quote_date),
+                "requested_ship_date": iso(
+                    quote_date + pd.Timedelta(days=int(rng.integers(21, 61)))
+                ),
+                "order_date": None,
+                "promised_ship_date": None,
+                "ship_date": None,
+                "quoted_unit_price": quoted,
+                "status": "won" if won else "lost",
+                "actual_material_cost": None,
+                "actual_labor_cost": None,
+                "actual_unit_cost": None,
+                "notes": None,
+            }
+        )
+        if won:
+            order_date = quote_date + pd.Timedelta(days=int(rng.integers(*ORDER_LAG_DAYS)))
+            args = (i, job_id, order_date, cfg, qty, factor_of[cust["customer_id"]])
+            heapq.heappush(world.pending, (order_date, i, args))
+    world.release(rng, pd.Timestamp.max)
+
+    for order in sorted(world.orders, key=lambda o: o.job_index):
+        row = rows[order.job_index]
+        finish_order(rng, order, row, world)
+    for row in rows:
         if row["notes"] is None and rng.random() < 0.15:
             row["notes"] = str(rng.choice(ROUTINE_NOTES))
-        rows.append(row)
+    return pd.DataFrame(rows), world
+
+
+def purchase_orders_table(world: World) -> pd.DataFrame:
+    """Every purchase-order line, received or still open, as the ERP records it.
+
+    The ERP knows the promised date, a revised date only if the supplier announced the
+    slip, and the receipt date once the goods are in (blank while open).
+    """
+    rows = []
+    lines = [
+        (o, line) for o in sorted(world.orders, key=lambda o: o.order_date) for line in o.lines
+    ]
+    for n, (order, line) in enumerate(lines):
+        received = line["arrival"] if line["arrival"] < TODAY else None
+        revised = line["revised"]
+        rows.append(
+            {
+                "po_number": f"PO-{100001 + n}",
+                "supplier_id": line["supplier"].supplier_id,
+                "part_number": line["part_number"],
+                "job_id": order.job_id,
+                "qty": line["qty"],
+                "uom": line["uom"],
+                "unit_price": round(line["unit_price"], 2),
+                "order_date": iso(order.order_date),
+                "promised_date": iso(line["promised"]),
+                # A revised date is only known once announced (before the goods arrive).
+                "revised_date": iso(revised) if revised is not None else None,
+                "received_date": iso(received) if received is not None else None,
+            }
+        )
     return pd.DataFrame(rows)
 
 
-# --- Current state: open quotes, inventory, purchase orders --------------------
+def late_cause(order: Order, ship: pd.Timestamp, promised: pd.Timestamp) -> str:
+    """Why a job shipped after its promised date (truth only).
+
+    The part that arrived last set the start. If it did not slip, the shop's backlog made
+    the job late; if its slip alone covers the delay, late parts did; otherwise both.
+    """
+    days_late = (ship - promised).days
+    if days_late <= 0:
+        return "on time"
+    slip = max(order.lines, key=lambda line: line["arrival"])["slip_days"]
+    if slip == 0:
+        return "shop backlog"
+    return "late parts" if slip >= days_late else "late parts and shop backlog"
+
+
+def truth_tables(world: World, jobs: pd.DataFrame, customers: pd.DataFrame) -> dict:
+    """What really happened, for evals only (never in the ERP, never read by Forge)."""
+    po = purchase_orders_table(world)
+    lines = [line for o in sorted(world.orders, key=lambda o: o.order_date) for line in o.lines]
+    po_truth = pd.DataFrame(
+        {
+            "po_number": po["po_number"],
+            "true_arrival": [iso(line["arrival"]) for line in lines],
+            "slip_days": [line["slip_days"] for line in lines],
+            "slip_cause": [line["cause"] for line in lines],
+            "announced": [line["revised"] is not None for line in lines],
+        }
+    )
+    by_id = jobs.set_index("job_id")
+    job_rows = []
+    for o in world.orders:
+        ship = ship_date_of(o)
+        promised = pd.Timestamp(by_id.loc[o.job_id, "promised_ship_date"])
+        job_rows.append(
+            {
+                "job_id": o.job_id,
+                "parts_ready": iso(o.ready),
+                "start_week": iso(shop.week_start(o.start_week)),
+                "end_week": iso(shop.week_start(o.end_week)),
+                "true_ship_date": iso(ship),
+                "hours": round(o.hours, 2),
+                "overtime_share": round(world.floor.overtime_share(o.job_id), 4),
+                "wait_parts_days": (o.ready - o.order_date).days,
+                "shop_days": (ship - o.ready).days,
+                "late_cause": late_cause(o, ship, promised),
+            }
+        )
+    supplier_truth = pd.DataFrame(
+        [
+            {
+                "supplier_id": s.supplier_id,
+                "on_time": s.on_time,
+                "slip_mean_days": s.slip_mean,
+                "announce_share": s.announce,
+                "price_bias": s.price_bias,
+            }
+            for s in world.suppliers
+        ]
+    )
+    return {
+        "po_truth": po_truth,
+        "job_truth": pd.DataFrame(job_rows),
+        "wc_week": world.floor.weekly_load(),
+        "supplier_truth": supplier_truth,
+        "customer_truth": customers[["customer_id", "_labor_factor"]].rename(
+            columns={"_labor_factor": "labor_factor"}
+        ),
+    }
+
+
+# --- Current state: open quotes, inventory ----------------------------------------
 def make_open_quotes(rng, customers, catalog, prices, n: int = 40) -> pd.DataFrame:
     """Quotes sent in the last ~7 weeks that customers have not answered yet."""
     rows = []
@@ -477,43 +709,13 @@ def make_inventory(rng, components: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def make_open_pos(rng, fake: Faker, components: pd.DataFrame, prices, n: int = 15) -> pd.DataFrame:
-    """Open purchase orders for raw materials and hardware."""
-    metal_of = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel"}
-    suppliers = [fake.unique.company() for _ in range(5)]
-    rows = []
-    for i in range(n):
-        comp = components.iloc[rng.integers(len(components))]
-        order_date = TODAY - pd.Timedelta(days=int(rng.integers(1, 45)))
-        p = commodity.prices_on(prices, order_date)
-        if comp["part_number"] in metal_of:
-            unit_price = p[metal_of[comp["part_number"]]] * 1.08  # supplier premium
-        elif comp["part_number"] == "SHEET":
-            unit_price = p["electrical_steel"] * cm.SHEET_STEEL_RATIO * 1.08
-        else:
-            unit_price = comp["std_cost"]
-        qty = rng.integers(50, 300) if comp["uom"] == "ea" else rng.integers(1000, 10000)
-        rows.append(
-            {
-                "po_number": f"PO-{45001 + i}",
-                "supplier": str(rng.choice(suppliers)),
-                "part_number": comp["part_number"],
-                "qty": int(qty),
-                "uom": comp["uom"],
-                "unit_price": round(float(unit_price), 2),
-                "order_date": iso(order_date),
-                "due_date": iso(order_date + pd.Timedelta(days=int(rng.integers(14, 60)))),
-            }
-        )
-    return pd.DataFrame(rows)
-
-
 # --- Deliberate mess ------------------------------------------------------------
 # Real ERPs are messy. Each function below adds one kind of mess that
 # foundation/ must clean up. They return new tables and never edit in place.
 LB_PER_KG = 2.20462
 MISSING_COLUMNS = {
-    "jobs": ["requested_ship_date", "quoted_unit_price", "actual_labor_cost"],
+    "jobs": ["requested_ship_date", "quoted_unit_price", "actual_labor_cost", "promised_ship_date"],
+    "purchase_orders": ["unit_price", "promised_date"],
     "items": ["description"],
     "customers": ["region", "payment_terms"],
     "boms": ["qty"],
@@ -543,7 +745,8 @@ def add_quote_rows(jobs, rng, share=0.05):
     quotes = won.sample(frac=share, random_state=rng).copy()
     quotes["job_id"] = "Q" + quotes["job_id"].str[1:]
     quotes["status"] = "quote"
-    cost_cols = ["ship_date", "actual_material_cost", "actual_labor_cost", "actual_unit_cost"]
+    cost_cols = ["order_date", "promised_ship_date", "ship_date",  # a quote is not an order
+                 "actual_material_cost", "actual_labor_cost", "actual_unit_cost"]  # fmt: skip
     quotes[cost_cols] = None
     quotes["notes"] = "quote - see order"
     mixed = pd.concat([jobs, quotes], ignore_index=True)
@@ -596,6 +799,25 @@ def add_missing(table, columns, rng, share=0.03):
     return table
 
 
+def add_repeated_pos(pos, rng, share=0.01):
+    """Enter ~1% of purchase-order lines twice (a double click in the ERP)."""
+    repeats = pos.sample(frac=share, random_state=rng)
+    mixed = pd.concat([pos, repeats], ignore_index=True)
+    return mixed.sort_values(["order_date", "po_number"], kind="mergesort", ignore_index=True)
+
+
+def add_unknown_supplier(pos, rng, n=3):
+    """A few lines name a supplier code missing from the supplier master (an old vendor
+    deleted at the system migration): Foundation must send them to review."""
+    pos = pos.copy()
+    # Only on lines entered once: on a repeated line the orphan could land on the copy
+    # Foundation quarantines and never reach review (audit R2, 10% of mess seeds).
+    single = pos.index[~pos["po_number"].duplicated(keep=False)]
+    picked = rng.choice(single, size=min(n, len(single)), replace=False)
+    pos.loc[picked, "supplier_id"] = "S099"
+    return pos
+
+
 def add_mess(tables: dict[str, pd.DataFrame], rng) -> dict[str, pd.DataFrame]:
     """Apply all deliberate mess to clean tables."""
     t = dict(tables)
@@ -604,19 +826,21 @@ def add_mess(tables: dict[str, pd.DataFrame], rng) -> dict[str, pd.DataFrame]:
     t["jobs"] = add_cancelled(t["jobs"], rng)
     t["jobs"] = add_outliers(t["jobs"], rng)
     t["boms"] = mix_units(t["boms"], rng)
+    t["purchase_orders"] = add_repeated_pos(t["purchase_orders"], rng)
+    t["purchase_orders"] = add_unknown_supplier(t["purchase_orders"], rng)
     for name, columns in MISSING_COLUMNS.items():
         t[name] = add_missing(t[name], columns, rng)
     return t
 
 
 # --- Assemble and save --------------------------------------------------------
-def build_erp(
+def build_world(
     seed: int = config.SEED, n_jobs: int = 3000, messy: bool = True
-) -> dict[str, pd.DataFrame]:
-    """Build every ERP table in memory. Same seed -> identical tables.
+) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
+    """Build every ERP table and the truth tables in memory. Same seed -> identical tables.
 
     The mess uses its own random stream, so the clean data underneath is the
-    same whether `messy` is True or False.
+    same whether `messy` is True or False. The truth is never messy.
     """
     rng = np.random.default_rng(seed)
     fake = Faker("en_US")
@@ -626,8 +850,12 @@ def build_erp(
     customers = make_customers(rng, fake)
     catalog = make_catalog(rng)
     components = make_components()
-    shop_load = make_shop_load(rng, prices["month"])
-    jobs = make_jobs(rng, customers, catalog, prices, shop_load, n_jobs)
+    suppliers = supply.make_suppliers(rng, fake)
+    # The estimators are the same four people whatever else the world adds: their
+    # personal biases get their own random stream (a new world feature drawing from the
+    # main stream once reshuffled them and moved the hit rate from 0.53 to 0.36).
+    biases = np.random.default_rng([seed, 2]).lognormal(0, ESTIMATOR_BIAS_SIGMA, N_ESTIMATORS)
+    jobs, world = make_jobs(rng, customers, catalog, prices, suppliers, biases, n_jobs)
 
     tables = {
         "customers": customers.drop(columns=["_volume", "_p_transformer", "_labor_factor"]),
@@ -638,11 +866,23 @@ def build_erp(
         "commodity_prices": commodity.to_erp_table(prices),
         "open_quotes": make_open_quotes(rng, customers, catalog, prices),
         "inventory": make_inventory(rng, components),
-        "open_pos": make_open_pos(rng, fake, components, prices),
+        "suppliers": supply.suppliers_table(suppliers),
+        "supplier_items": supply.supplier_items_table(suppliers, components),
+        "purchase_orders": purchase_orders_table(world),
+        "work_centers": shop.work_centers_table(),
     }
+    truth = truth_tables(world, jobs, customers)
+    truth["meta"] = pd.DataFrame({"seed": [seed], "n_jobs": [n_jobs]})
     if messy:
         tables = add_mess(tables, np.random.default_rng([seed, 1]))
-    return tables
+    return tables, truth
+
+
+def build_erp(
+    seed: int = config.SEED, n_jobs: int = 3000, messy: bool = True
+) -> dict[str, pd.DataFrame]:
+    """Only the ERP tables of `build_world` (what a customer would hand over)."""
+    return build_world(seed, n_jobs, messy)[0]
 
 
 def write_erp(tables: dict[str, pd.DataFrame], path: Path) -> Path:
@@ -656,10 +896,11 @@ def write_erp(tables: dict[str, pd.DataFrame], path: Path) -> Path:
 
 
 def generate(seed: int = config.SEED, n_jobs: int = 3000) -> Path:
-    """Build the ERP and save it to data/generated/erp.sqlite."""
-    tables = build_erp(seed, n_jobs)
+    """Build the ERP (erp.sqlite) and its truth (truth/north.sqlite, evals only)."""
+    tables, truth = build_world(seed, n_jobs)
     path = write_erp(tables, config.ERP_DB)
+    write_erp(truth, config.TRUTH_DB)
     for name, table in tables.items():
         print(f"{name:18s} {len(table):6d} rows")
-    print(f"Wrote {path}")
+    print(f"Wrote {path} and {config.TRUTH_DB}")
     return path

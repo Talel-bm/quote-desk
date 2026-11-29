@@ -6,7 +6,8 @@ Everything comes from Foundation's cleaned ERP tables, never from the generator 
 - metal prices: the latest month published BEFORE the quote month (a quote cannot know
   this month's average yet);
 - sheet steel has no public index: it is priced at a fixed share of the electrical-steel
-  index, the share read from the plant's sheet-steel purchase orders against the index;
+  index, the share read from the plant's sheet-steel purchase-order lines against the index
+  (lines with a blank price are skipped);
 - hardware kits: their standard cost from the item master;
 - labor: routing hours x a "loaded" rate (labor plus overhead per hour), measured on
   recent jobs in the training window (`loaded_rate`).
@@ -53,7 +54,7 @@ def fill_missing_quantities(items: pd.DataFrame, boms: pd.DataFrame) -> pd.DataF
     return out.drop(columns=["size_key", "family"])
 
 
-def planning(items, boms, routings, prices_long, open_pos) -> Planning:
+def planning(items, boms, routings, prices_long, purchase_orders) -> Planning:
     """Build the planning data from Foundation's cleaned tables."""
     boms = fill_missing_quantities(items, boms)
     hours = routings.groupby("part_number")["labor_hours"].sum()
@@ -61,7 +62,8 @@ def planning(items, boms, routings, prices_long, open_pos) -> Planning:
     prices = prices_long.pivot(index="month", columns="metal", values="usd_per_kg").sort_index()
     # Sheet steel's price as a share of the electrical-steel index, from the plant's
     # sheet-steel purchase orders and the index of the month they were ordered.
-    sheet = open_pos[open_pos["part_number"] == "SHEET"]
+    pos = purchase_orders.dropna(subset=["unit_price", "order_date"])
+    sheet = pos[pos["part_number"] == "SHEET"]
     if sheet.empty:
         raise ValueError("no sheet-steel purchase order to price sheet steel from")
     index = prices["electrical_steel"]

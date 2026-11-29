@@ -15,6 +15,12 @@ def main() -> None:
             "--seed", type=int, default=None, help="random seed (default: config.SEED)"
         )
         sub.add_argument("--jobs", type=int, default=3000, help="number of historical quotes")
+    world = commands.add_parser(
+        "check-world", help="eval: suppliers, POs and shop vs the pre-registered bands"
+    )
+    world.add_argument(
+        "--seed", type=int, action="append", help="seed (repeatable; default 42 7 2026)"
+    )
 
     # Foundation
     source_help = "folder of CSVs, a .csv file, or a SQLite file"
@@ -64,6 +70,10 @@ def main() -> None:
             from quote_desk.generate.learnability import check
 
             check(seed=seed, n_jobs=args.jobs)
+    elif args.command == "check-world":
+        from quote_desk.generate import world_check
+
+        world_check.check(tuple(args.seed) if args.seed else world_check.SEEDS)
     elif args.command == "profile":
         from quote_desk.foundation.cli import profile_command
 

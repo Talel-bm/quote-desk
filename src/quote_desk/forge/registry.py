@@ -31,7 +31,7 @@ def load_planning() -> Planning:
         read.table("boms"),
         read.table("routings"),
         read.metal_prices(),
-        read.table("open_pos"),
+        read.table("purchase_orders"),
     )
 
 

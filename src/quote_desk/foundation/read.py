@@ -47,8 +47,11 @@ def customer_by_domain(domain: str, path: Path | None = None) -> dict[str, str] 
 
 
 def table(name: str, path: Path | None = None) -> pd.DataFrame:
-    """Any cleaned table by name (items, boms, routings, open_pos, open_quotes, ...)."""
-    allowed = {"items", "boms", "routings", "open_pos", "open_quotes", "customers", "jobs"}
+    """Any cleaned table by name (items, boms, routings, purchase_orders, open_quotes, ...)."""
+    allowed = {
+        "items", "boms", "routings", "purchase_orders", "open_quotes", "customers", "jobs",
+        "suppliers", "supplier_items", "work_centers",
+    }  # fmt: skip
     if name not in allowed:
         raise ValueError(f"unknown table {name!r}")
     with open_foundation(path) as conn:
