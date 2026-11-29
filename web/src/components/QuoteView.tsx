@@ -174,6 +174,16 @@ export function QuoteView({ quote, onDecided }: { quote: Quote; onDecided: () =>
         </div>
       </header>
 
+      {quote.revision && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+          <div className="font-semibold">Revision of open quote {quote.revision.quote_id}</div>
+          <p>
+            Quoted at {money(quote.revision.unit_price, true)} a unit. The expected cost moved from{' '}
+            {money(quote.revision.cost_before)} to {money(quote.revision.cost_after)}: {quote.revision.reason}. The
+            revised price below restores the target margin; the customer only hears of it if a person approves.
+          </p>
+        </div>
+      )}
       <StatusBanner quote={quote} />
       <DecisionBar quote={quote} onDecided={onDecided} />
 

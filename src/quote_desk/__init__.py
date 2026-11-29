@@ -37,6 +37,10 @@ def main() -> None:
     commands.add_parser("forge-backtest", help="print the pre-registered backtest")
     commands.add_parser("forge-oracle", help="eval: model vs the generator's oracles")
 
+    # Workforce
+    rep = commands.add_parser("reprice", help="re-check open quotes after a copper move")
+    rep.add_argument("--copper", type=float, required=True, help="percent change, e.g. 12")
+
     # App
     commands.add_parser("serve", help="run the web app and API (http://127.0.0.1:8000)")
     args = parser.parse_args()
@@ -89,6 +93,19 @@ def main() -> None:
         from quote_desk.evals.forge_oracle import report
 
         report()
+    elif args.command == "reprice":
+        import json
+
+        from quote_desk import config
+        from quote_desk.services.reprice import reprice
+        from quote_desk.services.worker import default_deps, load_pricer
+        from quote_desk.storage.db import connect
+
+        pricer = load_pricer()
+        if pricer is None:
+            raise SystemExit("no cost model: run quote-desk forge-train first")
+        result = reprice(connect(config.APP_DB), default_deps(), pricer, args.copper / 100)
+        print(json.dumps({k: v for k, v in result.items() if k != "quotes"}, indent=2))
     elif args.command == "serve":
         from quote_desk.api.main import main as serve
 

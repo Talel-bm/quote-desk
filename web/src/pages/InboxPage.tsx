@@ -4,6 +4,7 @@
 import { Inbox } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { CopperMove } from '@/components/CopperMove'
 import { QuoteView } from '@/components/QuoteView'
 import { getInbox, getQuote } from '@/lib/api'
 import { TABS, type Tab, byTab, tabOf, useLog } from '@/lib/live'
@@ -71,6 +72,7 @@ export function InboxPage() {
 
   return (
     <div className="mx-auto flex h-full max-w-7xl flex-col px-4 py-4">
+      <CopperMove onDone={refresh} />
       <div className="mb-3 flex flex-wrap gap-1 border-b">
         {TABS.map((t) => (
           <button

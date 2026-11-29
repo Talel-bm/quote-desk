@@ -451,6 +451,9 @@ def make_open_quotes(rng, customers, catalog, prices, n: int = 40) -> pd.DataFra
                 "valid_until": iso(quote_date + pd.Timedelta(days=30)),
                 "est_unit_cost": est_cost,
                 "quoted_unit_price": quoted,
+                # Firm: the price holds whatever metal does. Index-linked: metal is
+                # adjusted at shipment, so a copper move needs no repricing.
+                "price_basis": "firm" if rng.random() < 0.7 else "index-linked",
                 "status": "open",
             }
         )

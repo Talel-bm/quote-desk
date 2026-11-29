@@ -18,6 +18,7 @@ worker in a thread (ADR 5, ADR 10). The routes only call `services`; no logic li
 import asyncio
 import json
 import os
+import re
 import threading
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -33,9 +34,12 @@ from starlette.types import Scope
 
 from quote_desk import config
 from quote_desk.forge import registry
+from quote_desk.forge.serve import Pricer
 from quote_desk.services import inbox
+from quote_desk.services.policy_sim import simulate
+from quote_desk.services.reprice import reprice
 from quote_desk.services.rfq import Deps, submit_rfq
-from quote_desk.services.worker import default_deps, run_forever
+from quote_desk.services.worker import default_deps, load_pricer, run_forever
 from quote_desk.storage.db import connect
 from quote_desk.storage.events import ConcurrencyError, read_after, verify_chain
 
@@ -58,6 +62,17 @@ class DecisionIn(BaseModel):
     expected_version: int  # the version on screen: a stale screen cannot decide
 
 
+class RepriceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    copper_pct: float = Field(ge=-50, le=100)  # e.g. 12 for copper +12%
+
+
+class SimulateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rule_id: str
+    value: float
+
+
 class SpaFiles(StaticFiles):
     """The built React app; an unknown non-API path gets index.html, so the app's own
     routes survive a page reload (same as CoverageCheck)."""
@@ -74,11 +89,13 @@ class SpaFiles(StaticFiles):
 def create_app(
     db_path: Path,
     make_deps: Callable[[], Deps] = default_deps,
+    make_pricer: Callable[[], Pricer | None] = load_pricer,
     dist: Path | None = DIST,
     start_worker: bool = True,
 ) -> FastAPI:
     """Build the app. Tests pass a temporary database, fake deps and no worker thread."""
     deps = make_deps()
+    pricer = make_pricer()
     stop = threading.Event()
 
     @asynccontextmanager
@@ -109,6 +126,34 @@ def create_app(
             "policy_version": deps.policy.version,
             "sample_sender": f"buyer@{domain}",  # a customer on file, for the demo's samples
         }
+
+    @app.post("/api/reprice")
+    def post_reprice(body: RepriceIn, conn=Depends(db)) -> dict:  # noqa: B008
+        """Copper moves: re-check every open quote; revisions go to the inbox."""
+        if pricer is None:
+            raise HTTPException(503, "no cost model trained: run quote-desk forge-train")
+        return reprice(conn, deps, pricer, body.copper_pct / 100)
+
+    @app.get("/api/policy")
+    def get_policy() -> dict:
+        """The authority policy's rules, each with its memo section's text."""
+        memo = (config.ROOT / deps.policy.source_doc).read_text(encoding="utf-8")
+        # "2.1 Quoted margin ..." plus its indented continuation lines
+        sections = dict(re.findall(r"^(\d+\.\d+) (.+(?:\n    .+)*)", memo, re.M))
+        return {
+            "version": deps.policy.version,
+            "rules": [
+                r.model_dump() | {"memo": " ".join(sections.get(r.source, "").split())}
+                for r in deps.policy.rules
+            ],
+        }
+
+    @app.post("/api/policy/simulate")
+    def post_simulate(body: SimulateIn, conn=Depends(db)) -> dict:  # noqa: B008
+        try:
+            return simulate(conn, deps.policy, body.rule_id, body.value)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/model")
     def get_model() -> dict:

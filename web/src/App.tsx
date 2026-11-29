@@ -5,6 +5,8 @@ import { getInfo } from '@/lib/api'
 import { useLog } from '@/lib/live'
 import { cn } from '@/lib/utils'
 import { AboutPage } from '@/pages/AboutPage'
+import { EvidencePage } from '@/pages/EvidencePage'
+import { PolicyPage } from '@/pages/PolicyPage'
 import { ActivityPage } from '@/pages/ActivityPage'
 import { InboxPage } from '@/pages/InboxPage'
 import { NewRequestPage } from '@/pages/NewRequestPage'
@@ -13,6 +15,8 @@ const PAGES = [
   { to: '/', label: 'Inbox' },
   { to: '/new', label: 'New request' },
   { to: '/activity', label: 'Activity' },
+  { to: '/policy', label: 'Policy' },
+  { to: '/evidence', label: 'Evidence' },
   { to: '/about', label: 'About' },
 ]
 
@@ -66,6 +70,8 @@ export default function App() {
             <Route path="/" element={<InboxPage />} />
             <Route path="/new" element={<NewRequestPage />} />
             <Route path="/activity" element={<ActivityPage />} />
+            <Route path="/policy" element={<PolicyPage />} />
+            <Route path="/evidence" element={<EvidencePage />} />
             <Route path="/about" element={<AboutPage />} />
           </Routes>
         </main>

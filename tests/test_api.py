@@ -14,7 +14,9 @@ from quote_desk.storage.db import connect
 @pytest.fixture
 def api(tmp_path):
     db = tmp_path / "app.sqlite"
-    app = create_app(db, make_deps=fake_deps, dist=None, start_worker=False)
+    app = create_app(
+        db, make_deps=fake_deps, make_pricer=lambda: None, dist=None, start_worker=False
+    )
     with TestClient(app) as client:
         yield client, db, app.state.deps
 

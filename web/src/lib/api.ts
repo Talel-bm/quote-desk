@@ -1,6 +1,6 @@
 // Thin wrappers over the HTTP API. Errors carry the server's own reason.
 
-import type { InboxItem, ModelInfo, Quote, Run } from './types'
+import type { InboxItem, ModelInfo, PolicyRule, Quote, RepriceResult, Run, Simulation } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -49,3 +49,9 @@ export const decide = (
     method: 'POST',
     body: JSON.stringify({ decision, role, reason, expected_version: expectedVersion }),
   })
+
+export const reprice = (copperPct: number) =>
+  call<RepriceResult>('/api/reprice', { method: 'POST', body: JSON.stringify({ copper_pct: copperPct }) })
+export const getPolicy = () => call<{ version: string; rules: PolicyRule[] }>('/api/policy')
+export const simulatePolicy = (ruleId: string, value: number) =>
+  call<Simulation>('/api/policy/simulate', { method: 'POST', body: JSON.stringify({ rule_id: ruleId, value }) })

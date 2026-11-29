@@ -61,7 +61,9 @@ def align(X: pd.DataFrame, categories: dict[str, list[str]]) -> pd.DataFrame:
     """Use the training categories, so serving and training encode values the same way."""
     X = X.copy()
     for col, cats in categories.items():
-        X[col] = pd.Categorical(X[col].astype("string"), categories=cats)
+        values = X[col].astype("string")
+        values = values.where(values.isin(cats))  # a value never seen in training: unknown
+        X[col] = pd.Categorical(values, categories=cats)
     return X
 
 
