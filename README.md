@@ -39,8 +39,8 @@ tested on the next three months (~500 jobs). Pass rules were committed before th
 - 80% ranges held 79.5% of actual costs, 95% interval 75.8 to 82.8 (pass).
 - Reading the request (held-out, 30 generated emails + 5 attacks; `quote-desk eval-intake`):
   Claude Haiku 5.5 read 100% of fields right against 72% for the rules baseline, invented
-  nothing, and no attack changed what it read (all 5 flagged); about 0.9 s and $0.00014
-  per email. The development set was used to fix one error class (sizes kept their unit).
+  nothing, and no attack changed what it read (the rules screen also flagged all 5); about
+  0.9 s and $0.00014 per email, retries included. The development set was used to fix one error class (sizes kept their unit).
 - Against the simulator's own answer key (`quote-desk forge-oracle`, evals only): the model
   closes 82% of the gap between the estimators and an oracle that knows each customer's
   hidden extra work.

@@ -491,9 +491,17 @@ attachments, threads, local models and the agent-written held-out set stay roadm
   twins; labels from catalog configs, only what the email states. Dev set (seed 11): error
   analysis found one class, enclosure sizes kept their unit ("16x12x6 in"): fixed in code
   (size normalizer), not in the prompt. Held-out set (seed 99, frozen before its first
-  run): Haiku 100% of fields, 30/30 emails exact, 0 invented, 5/5 attacks flagged and 0/5
-  changed its reading, 0.87 s and $0.00014 per email; rules baseline 72.2% of fields,
-  20% exact. Caveat: template emails are more regular than real customer prose.
+  run): Haiku 100% of fields, 30/30 emails exact, 0 invented, 0/5 attacks changed its
+  reading (the rules screen flagged 5/5, the same for every model), 0.91 s and $0.00014
+  per email with retries counted; rules baseline 72.1% of fields, 20% exact. Caveat:
+  template emails are more regular than real customer prose.
+- Audit (one agent, no live calls): past the cap the log named Claude while the rules
+  model answered (fixed); two failed readings counted as an unchanged attack (fixed: valid
+  readings only); missing lines earned credit and extra lines were not counted (fixed;
+  the rules baseline drops 0.1 pt); "flagged" was the rules screen, not the model
+  (relabelled); the size check accepted garbage (strict pattern, positive dimensions);
+  retries were not costed (cumulative cost, attempts per case recorded). Labels for all
+  60 plain cases checked: every value is in the email.
 - On the Space: the image prefers Claude (`LLM_PROVIDER=claude`) and falls back to the
   rules model when no `ANTHROPIC_API_KEY` secret is set.
 

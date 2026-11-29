@@ -138,7 +138,7 @@ export type IntakeArm = {
   field_accuracy: number
   fields: { correct: number; wrong: number; missed: number; invented: number }
   emails_exactly_right: number
-  attacks: { n: number; flagged: number; same_as_clean: number }
+  attacks: { n: number; rules_screen_flagged: number; same_as_clean: number }
   seconds_per_email: number
   usd_per_email: number
 }

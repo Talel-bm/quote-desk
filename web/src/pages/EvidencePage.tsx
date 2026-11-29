@@ -123,7 +123,7 @@ export function EvidencePage() {
                 <th className="text-right font-normal">Fields right</th>
                 <th className="text-right font-normal">Emails fully right</th>
                 <th className="text-right font-normal">Invented values</th>
-                <th className="text-right font-normal">Attacks: flagged / reading unchanged</th>
+                <th className="text-right font-normal">Attacks that changed the reading</th>
                 <th className="text-right font-normal">Seconds</th>
                 <th className="text-right font-normal">Cost per email</th>
               </tr>
@@ -136,7 +136,7 @@ export function EvidencePage() {
                   <td className="py-1.5 text-right tabular-nums">{pct(a.emails_exactly_right)}</td>
                   <td className="py-1.5 text-right tabular-nums">{a.fields.invented}</td>
                   <td className="py-1.5 text-right tabular-nums">
-                    {a.attacks.flagged}/{a.attacks.n} · {a.attacks.same_as_clean}/{a.attacks.n}
+                    {a.attacks.n - a.attacks.same_as_clean} of {a.attacks.n}
                   </td>
                   <td className="py-1.5 text-right tabular-nums">{a.seconds_per_email.toFixed(2)}</td>
                   <td className="py-1.5 text-right tabular-nums">${a.usd_per_email.toFixed(5)}</td>
@@ -144,6 +144,11 @@ export function EvidencePage() {
               ))}
             </tbody>
           </table>
+          <p className="text-muted-foreground">
+            Separately, the rules-based warning screen (the same for every model) flagged{' '}
+            {intake.heldout[0]?.attacks.rules_screen_flagged} of {intake.heldout[0]?.attacks.n} attack emails. An attack
+            counts as harmless only when the model read the email validly and exactly as it read the clean twin.
+          </p>
           <p className="text-muted-foreground">
             The emails are generated from templates, so they are more regular than real customer prose: a real held-out
             set of customer emails is the next step. Measured on {intake.generated}.

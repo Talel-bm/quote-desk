@@ -33,6 +33,7 @@ class ClaudeLLM:
         self.model = model
         self.client = anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=2)
         self.last_usage: dict[str, float] = {}
+        self.total_usd = 0.0  # every call, retries included (audit 7a #6)
 
     def complete(self, system: str, user: str, schema: dict[str, Any]) -> str:
         started = time.perf_counter()
@@ -51,6 +52,7 @@ class ClaudeLLM:
             "seconds": round(time.perf_counter() - started, 3),
             "usd": (usage.input_tokens * price_in + usage.output_tokens * price_out) / 1e6,
         }
+        self.total_usd += self.last_usage["usd"]
         if response.stop_reason == "refusal":
             return "{}"  # invalid on purpose: the extract loop re-asks, then gives up
         text = "".join(b.text for b in response.content if b.type == "text")
@@ -78,6 +80,9 @@ class GatedLLM:
             return True
 
     def complete(self, system: str, user: str, schema: dict[str, Any]) -> str:
+        """The inner model while the budget lasts; `name` always says who answered."""
         if self.allow():
+            self.name = self.inner.name
             return self.inner.complete(system, user, schema)
+        self.name = "rules (daily limit reached)"  # audit 7a #1: the log names who answered
         return self.fallback.complete(system, user, schema)

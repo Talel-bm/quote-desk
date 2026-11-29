@@ -27,6 +27,12 @@ class TransformerConfig(BaseModel):
     efficiency: Literal["DOE 2016", "premium"] | None = None
 
 
+NUMBER = r"(\d+(?:\.\d+)?)"
+SIZE_PATTERN = re.compile(
+    rf"^\s*{NUMBER}\s*[xX×]\s*{NUMBER}\s*[xX×]\s*{NUMBER}\s*(?:in|po|\"|inches|pouces)?\s*$"
+)
+
+
 class EnclosureConfig(BaseModel):
     """A steel electrical enclosure."""
 
@@ -43,9 +49,12 @@ class EnclosureConfig(BaseModel):
         """Normalize '16 x 12 x 6 in' / '16X12X6 po' to '16x12x6' (inches), in code."""
         if value is None:
             return None
-        dims = re.findall(r"\d+(?:\.\d+)?", value)
-        if len(dims) != 3:
+        match = SIZE_PATTERN.match(value)  # strict: three numbers, x between, a unit at most
+        if not match:
             raise ValueError(f"size must be three dimensions like 24x20x8, got {value!r}")
+        dims = match.groups()
+        if any(float(d) <= 0 for d in dims):
+            raise ValueError(f"size dimensions must be positive, got {value!r}")
         return "x".join(f"{float(d):g}" for d in dims)
 
 

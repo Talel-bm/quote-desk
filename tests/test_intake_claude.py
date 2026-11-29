@@ -109,3 +109,40 @@ def test_scoring_counts_wrong_missed_and_invented_fields():
 
 def test_the_fake_still_needs_no_key():
     assert FakeLLM().name == "fake"
+
+
+
+def test_a_line_read_but_not_asked_for_counts_as_invented():  # audit 7a #3
+    case = {"lines": [{"family": "transformer", "quantity": 2, "config": {"kva": 75.0}}]}
+    read = RFQRequest.model_validate({"lines": [
+        {"family": "transformer", "quantity": 2, "config": {"kva": 75.0}},
+        {"family": "enclosure", "quantity": 5, "config": {"size": "24x20x8"}},
+    ]})  # fmt: skip
+    scored = score_case(case, read)
+    assert scored["invented"] == 3 and not scored["exact"]  # family, quantity, size
+
+
+def test_a_missing_line_earns_nothing_for_its_unstated_options():  # audit 7a #3
+    case = {"lines": [{"family": "transformer", "quantity": 2,
+                       "config": {"kva": 75.0, "winding": None}}]}  # fmt: skip
+    scored = score_case(case, None)
+    assert scored["correct"] == 0 and scored["missed"] == 3
+
+
+def test_the_size_check_refuses_garbage():  # audit 7a #5
+    for bad in ("abc 1 2 3", "0x0x0", "-5x3x2", "24x20x8x1"):
+        with pytest.raises(ValueError):
+            EnclosureConfig(size=bad)
+
+
+def test_the_log_names_the_rules_model_once_the_cap_is_reached():  # audit 7a #1
+    gated = GatedLLM(claude_with(json.dumps(ANSWER)), daily_limit=0)
+    gated.complete("", "<email>\n2 x 75 kva\n</email>", {})
+    assert gated.name == "rules (daily limit reached)"
+
+
+def test_cost_adds_up_every_attempt():  # audit 7a #6
+    llm = claude_with("not json")
+    with pytest.raises(Exception, match="no valid extraction"):
+        extract(llm, "x")
+    assert llm.total_usd == pytest.approx(3 * (1000 * 0.10 + 200 * 0.50) / 1e6)
