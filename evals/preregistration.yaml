@@ -1,0 +1,40 @@
+# Pass rules written BEFORE the measured run (ADR 0016). Applied as written; a changed
+# rule is a new commit with a reason, and reports show both. Committed 2026-11-29,
+# before any Forge model was trained on this data.
+
+forge:
+  data: >
+    Dev world (seed 42), Foundation's cleaned cost_history (won, shipped jobs).
+    No sealed world before the interview (Step 10 is roadmap): numbers are labeled
+    "dev world".
+  backtest: >
+    Rolling origin, quarterly origins 2025-08-01, 2025-11-01, 2026-02-01, 2026-05-01.
+    At each origin: train only on jobs SHIPPED before the origin (label known), using
+    only facts known at the quote date; test on jobs QUOTED in the next 3 months.
+    Outlier flags recomputed on the training window only; the notes column never used.
+  primary: wape  # sum |predicted - actual| / sum actual, unit cost x quantity
+  compare:
+    - estimator_implied   # quoted price / median price-to-cost ratio of the segment (train)
+    - similar_job_metal   # most similar past job, material moved to today's metal price
+    - should_cost         # BOM x prices known at quote date + routing hours x labor rate
+    - should_cost_ratio   # should_cost x median(actual / should_cost) of the family (train)
+  pass:
+    vs_estimators: "paired block bootstrap (blocks = quote months, 2000 resamples) 95% CI of (estimator_implied WAPE - model WAPE) entirely above 0"
+    vs_best_baseline: "same test against the best of the other baselines"
+  guardrail:
+    coverage: "pooled 80% interval: binomial 95% CI of realized coverage contains 0.80"
+    per_family: "reported for each family with n >= 100; no pass rule"
+    width: "median interval width / P50 reported with coverage"
+  if_fail: >
+    Report the numbers as they are. The value claim then rests on speed and an honest
+    range, not on beating the estimators.
+
+amendments:
+  - date: 2026-11-29
+    reason: >
+      Audit R1 (Step 6a). The run excluded test jobs whose recorded cost is in
+      Foundation's review queue (suspected data errors such as x10 typos), a rule the
+      original text did not state. It is now declared, and the count is reported as
+      n_review_excluded (1 job in the first run). Per-family coverage stays reported
+      with no pass rule, a deliberate weakening of SPEC Step 6's per-family rule,
+      decided before the first run.

@@ -18,7 +18,7 @@ const FLOW = [
   },
   {
     title: 'Estimate the cost',
-    text: 'From cleaned job history: the most similar past job, with its material cost moved to today’s real metal price. A trained model with an honest cost range replaces this baseline.',
+    text: 'First a should-cost from the bill of materials at last month’s real metal prices plus planned labor; then a model trained on past jobs corrects it and gives a range that held 80% of actual costs when tested on jobs it had not seen. Requests outside what it knows go to an estimator.',
   },
   {
     title: 'Draft and apply the rules',
@@ -39,7 +39,7 @@ const LAYERS = [
   {
     name: 'Forge',
     role: 'Decision models',
-    text: 'Cost estimates from job history, always compared with a simple baseline and with what the estimators would have quoted. The model never sees how the synthetic data was generated (checked on every commit).',
+    text: 'A cost model with a calibrated range, tested on past periods against simple baselines and against what the estimators quoted, with the pass rules written down before the test. The model never sees how the synthetic data was generated (checked on every commit).',
   },
   {
     name: 'Workforce',
@@ -144,8 +144,8 @@ export function AboutPage() {
           next steps deepen them one at a time.
         </p>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
-          <li><span className="font-medium">Built:</span> synthetic company data with deliberate mess; the Foundation cleaning engine and quality report; the event log, job queue and live updates; request reading with the keyless rules model; the baseline cost estimate; the authority policy, inbox and outbox.</li>
-          <li><span className="font-medium">Next:</span> a trained cost model with a calibrated range, tested on past periods against the baseline and the estimators; local and hosted language models compared on a held-out set of emails; repricing open quotes when copper moves; agents that follow up over simulated days.</li>
+          <li><span className="font-medium">Built:</span> synthetic company data with deliberate mess; the Foundation cleaning engine and quality report; the event log, job queue and live updates; request reading with the keyless rules model; the cost model with a calibrated range and its backtest; the authority policy, inbox and outbox.</li>
+          <li><span className="font-medium">Next:</span> local and hosted language models compared on a held-out set of emails; repricing open quotes when copper moves; agents that follow up over simulated days.</li>
           <li><span className="font-medium">Designed for later:</span> an acquired second plant on a different system, more product families and file formats, cross-plant matching of customers and parts.</li>
         </ul>
       </section>
@@ -156,7 +156,7 @@ export function AboutPage() {
           <li>The data is synthetic and its author wrote the simulator. Rules in the code stop the models from seeing how it was generated, but the limitation stays.</li>
           <li>The public demo reads emails with a rules model, not an AI, so it understands common shorthand but not free-form prose.</li>
           <li>There is no login: the “acting as” choice stands in for real roles.</li>
-          <li>The cost shown today is a baseline estimate without a range.</li>
+          <li>Costs are tested on the same simulated world the model learned from (later periods only); a separately generated test world is planned.</li>
         </ul>
       </section>
 

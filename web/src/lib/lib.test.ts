@@ -47,3 +47,13 @@ describe('words', () => {
     expect(ago('2026-11-29T09:00:00Z', now)).toBe('3 h ago')
   })
 })
+
+describe('range bar', () => {
+  it('places values inside the bar and clamps the rest', async () => {
+    const { position } = await import('../components/CostEstimate')
+    expect(position(50, 0, 100)).toBe(50)
+    expect(position(-5, 0, 100)).toBe(0)
+    expect(position(500, 0, 100)).toBe(100)
+    expect(position(1, 1, 1)).toBe(50)
+  })
+})

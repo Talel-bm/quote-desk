@@ -32,6 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Scope
 
 from quote_desk import config
+from quote_desk.forge import registry
 from quote_desk.services import inbox
 from quote_desk.services.rfq import Deps, submit_rfq
 from quote_desk.services.worker import default_deps, run_forever
@@ -107,6 +108,19 @@ def create_app(
             "provider": deps.llm.name,
             "policy_version": deps.policy.version,
             "sample_sender": f"buyer@{domain}",  # a customer on file, for the demo's samples
+        }
+
+    @app.get("/api/model")
+    def get_model() -> dict:
+        """The champion cost model's identity and its backtest evidence (Measured, dev world)."""
+        champion = registry.load_champion()
+        if champion is None:
+            return {"model_id": None}
+        _, meta, metrics = champion
+        keys = ("n_test", "wape", "vs_estimators", "vs_best_baseline", "best_other_baseline",
+                "coverage", "median_relative_width", "per_family", "verdict")  # fmt: skip
+        return {"model_id": meta["model_id"], "facts": meta["facts"]} | {
+            k: metrics[k] for k in keys
         }
 
     @app.post("/api/rfq", status_code=202)

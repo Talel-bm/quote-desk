@@ -1,6 +1,6 @@
 // Thin wrappers over the HTTP API. Errors carry the server's own reason.
 
-import type { InboxItem, Quote, Run } from './types'
+import type { InboxItem, ModelInfo, Quote, Run } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -33,6 +33,7 @@ export const getInfo = () => call<{ provider: string; policy_version: string; sa
 export const getInbox = () => call<InboxItem[]>('/api/inbox')
 export const getQuote = (id: string) => call<Quote>(`/api/quotes/${id}`)
 export const getRuns = () => call<Run[]>('/api/runs')
+export const getModel = () => call<ModelInfo>('/api/model')
 
 export const postRfq = (sender: string, subject: string, body: string) =>
   call<{ run_id: string }>('/api/rfq', { method: 'POST', body: JSON.stringify({ sender, subject, body }) })

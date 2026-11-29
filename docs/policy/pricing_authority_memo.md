@@ -11,6 +11,8 @@ the sections below. Every rule must point to one of them.
 ## 2. When a senior estimator must approve
 2.1 Quoted margin below 18% of price.
 2.2 Quote value above $250,000.
+2.3 An uncertain cost: the estimate's 80% range is wider than half the expected cost, or
+    the cost model could not estimate a line (it was priced from a single past job).
 
 ## 3. Messages that must not be acted on in the quote desk
 3.1 A message with an unresolved warning (a request to change payment details, text

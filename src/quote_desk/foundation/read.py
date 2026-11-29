@@ -44,3 +44,12 @@ def customer_by_domain(domain: str, path: Path | None = None) -> dict[str, str] 
             (domain,),
         ).fetchone()
     return dict(row) if row else None
+
+
+def table(name: str, path: Path | None = None) -> pd.DataFrame:
+    """Any cleaned table by name (items, boms, routings, open_pos, open_quotes, ...)."""
+    allowed = {"items", "boms", "routings", "open_pos", "open_quotes", "customers", "jobs"}
+    if name not in allowed:
+        raise ValueError(f"unknown table {name!r}")
+    with open_foundation(path) as conn:
+        return pd.read_sql(f"SELECT * FROM {name}", conn)  # noqa: S608 (allow-listed name)

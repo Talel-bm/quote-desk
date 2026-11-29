@@ -43,7 +43,10 @@ def test_jobs_have_outcomes_and_costs_only_when_won(erp):
     jobs = erp["jobs"]
     assert set(jobs["status"]) == {"won", "lost"}
     won, lost = jobs[jobs["status"] == "won"], jobs[jobs["status"] == "lost"]
-    assert won["actual_unit_cost"].notna().all()
+    shipped = won["ship_date"].notna()
+    assert won.loc[shipped, "actual_unit_cost"].notna().all()
+    assert won.loc[~shipped, "actual_unit_cost"].isna().all()  # not shipped by today: no cost yet
+    assert (won.loc[shipped, "ship_date"] < synth_erp.TODAY.strftime("%Y-%m-%d")).all()
     assert lost["actual_unit_cost"].isna().all()
     assert 0.2 < len(won) / len(jobs) < 0.8
 

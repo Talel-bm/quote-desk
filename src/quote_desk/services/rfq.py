@@ -17,9 +17,10 @@ from datetime import date
 
 import pandas as pd
 
+from quote_desk import config
 from quote_desk.core.clock import Clock
 from quote_desk.core.events import NewEvent
-from quote_desk.core.quote import Customer, PricedLine
+from quote_desk.core.quote import Customer, PricedLine, RFQLine
 from quote_desk.forge.baseline import price_line
 from quote_desk.intake.extract import ExtractionError, extract
 from quote_desk.intake.llm import LLMClient
@@ -45,6 +46,10 @@ class Deps:
     prices: pd.DataFrame  # monthly metal prices
     find_customer: Callable[[str], dict[str, str] | None]  # email domain -> customer
     clock: Clock
+    # Prices one line: (line, customer record or None, business date) -> PricedLine.
+    # The worker passes the trained model; None means the baseline (no range).
+    price: Callable[[RFQLine, dict[str, str] | None, str], PricedLine] | None = None
+    as_of: str = config.AS_OF  # the business date quotes are priced at
 
 
 def next_number(conn: sqlite3.Connection) -> int:
@@ -170,13 +175,18 @@ def process_rfq(conn: sqlite3.Connection, run_id: str, deps: Deps) -> str:
     today = clock.now().date()
     try:
         priced: list[PricedLine] = [
-            price_line(line, deps.history, deps.prices, today.strftime("%Y-%m")) for line in lines
+            deps.price(line, found, deps.as_of)
+            if deps.price
+            else price_line(line, deps.history, deps.prices, deps.as_of[:7])
+            for line in lines
         ]
     except ValueError as exc:  # e.g. no past jobs to compare with: an estimator must price it
         step(conn, run_id, "price", False, str(exc)[:300], t, clock)
         finish(conn, run_id, "failed", clock)
         return "failed"
-    step(conn, run_id, "price", True, priced[0].method, t, clock)
+    unsure = [line.needs_estimator for line in priced if line.needs_estimator]
+    detail = priced[0].method + (f"; needs an estimator: {unsure[0]}" if unsure else "")
+    step(conn, run_id, "price", True, detail, t, clock)
 
     t = time.perf_counter()
     quote_id = run_id.replace("R-", "Q-")

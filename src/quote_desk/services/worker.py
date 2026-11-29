@@ -6,10 +6,14 @@ order of events easy to reason about. The API starts it in a thread at startup.
 
 import sqlite3
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from quote_desk import config
 from quote_desk.core.clock import SystemClock
+from quote_desk.core.quote import PricedLine
+from quote_desk.forge import registry
+from quote_desk.forge.serve import Pricer, price_with_model
 from quote_desk.foundation import read
 from quote_desk.intake.llm import FakeLLM, LLMClient
 from quote_desk.services.rfq import Deps, finish, process_rfq
@@ -30,6 +34,38 @@ def load_default_policy(path: Path = POLICY_FILE) -> Policy:
     return load_policy(path.read_text(encoding="utf-8"))
 
 
+def shipped_before(history, as_of: str):  # type: ignore[no-untyped-def]
+    """Only jobs whose actual cost was known on the business date (audit B2)."""
+    import pandas as pd
+
+    return history[pd.to_datetime(history["ship_date"]) < pd.Timestamp(as_of)]
+
+
+def load_pricer() -> Pricer | None:
+    """The champion cost model with the data it needs, or None if none is trained."""
+    champion = registry.load_champion()
+    if champion is None:
+        return None
+    model, meta, metrics = champion
+    items = read.table("items")
+    return Pricer(
+        model=model,
+        meta=meta,
+        metrics=metrics,
+        plan=registry.load_planning(),
+        items=items[items["item_type"] == "finished"],
+        history=shipped_before(read.cost_history(), config.AS_OF),
+        metal_prices=read.metal_prices(),
+    )
+
+
+def model_pricing(pricer: Pricer | None) -> Callable[..., PricedLine] | None:
+    """The pricing function for Deps: the trained model, or None for the baseline."""
+    if pricer is None:
+        return None
+    return lambda line, customer, as_of: price_with_model(line, pricer, customer, as_of)
+
+
 def default_deps() -> Deps:
     """Real dependencies: the configured model, the policy file, Foundation's data."""
     return Deps(
@@ -39,6 +75,7 @@ def default_deps() -> Deps:
         prices=read.metal_prices(),
         find_customer=read.customer_by_domain,
         clock=SystemClock(),
+        price=model_pricing(load_pricer()),
     )
 
 

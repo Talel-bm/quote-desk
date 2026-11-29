@@ -55,6 +55,10 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+# The model card is a Markdown template: its lines are prose, not code.
+"src/quote_desk/forge/registry.py" = ["E501"]
+
 [tool.coverage.run]
 source = ["quote_desk"]
 

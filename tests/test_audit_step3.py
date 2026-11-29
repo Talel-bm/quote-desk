@@ -124,7 +124,11 @@ def test_a_request_that_cannot_be_priced_ends_as_failed(tmp_path):
 
 def test_a_job_that_keeps_crashing_still_ends_its_run(tmp_path):
     conn, deps = connect(tmp_path / "app.sqlite"), fake_deps()
-    deps.history = None  # any use of it crashes
+
+    def crash(line, customer, as_of):
+        raise RuntimeError("model file corrupted")
+
+    deps.price = crash
     submit_rfq(conn, "buyer@acme.com", "RFQ", "75 kva copper transformer", deps.clock)
     while run_once(conn, deps):
         pass
@@ -175,17 +179,19 @@ def test_a_nan_or_zero_cost_cannot_be_priced():
     margin=st.floats(-1, 1),
     total=st.floats(0, 1e7),
     flags=st.integers(0, 3),
+    width=st.floats(0, 2),
 )
 @settings(max_examples=300)
-def test_who_may_approve_matches_the_memo(margin, total, flags):
-    ctx = {"margin": margin, "total": total, "flag_count": flags}
+def test_who_may_approve_matches_the_memo(margin, total, flags, width):
+    ctx = {"margin": margin, "total": total, "flag_count": flags, "range_width": width}
     send = "quote.approve_send"
     estimator = decide(POLICY, Principal(kind="human", role="estimator"), send, ctx).allowed
     senior = decide(POLICY, Principal(kind="human", role="senior"), send, ctx).allowed
     # Memo: seniors may approve anything without a warning; estimators only when the
-    # margin is at least 18% and the value at most $250,000 (sections 1.2, 2.1, 2.2, 3.1).
+    # margin is at least 18%, the value at most $250,000 and the cost range at most half
+    # the expected cost (sections 1.2, 2.1, 2.2, 2.3, 3.1).
     assert senior == (flags == 0)
-    assert estimator == (flags == 0 and margin >= 0.18 and total <= 250_000)
+    assert estimator == (flags == 0 and margin >= 0.18 and total <= 250_000 and width <= 0.5)
 
 
 # --- N1: rounding never pushes a price below its target margin -----------------------

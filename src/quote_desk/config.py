@@ -44,6 +44,10 @@ MODELS_DIR = DATA_DIR / "models"  # trained models
 # One seed for every random generator, so runs are reproducible.
 SEED = 42
 
+# The business date of the synthetic world ("today" for the plant). Models train on jobs
+# shipped before it; the app prices quotes as of it.
+AS_OF = "2026-11-20"
+
 # LLM provider switch: "fake" (scripted, no key needed), "gemini" or "ollama".
 LLM_PROVIDER = settings.llm_provider
 GEMINI_API_KEY = settings.gemini_api_key  # SecretStr: .get_secret_value() to use it

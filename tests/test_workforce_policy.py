@@ -16,7 +16,7 @@ POLICY = load_default_policy()
 SEND = "quote.approve_send"
 ESTIMATOR = Principal(kind="human", role="estimator")
 AGENT = Principal(kind="agent", role="quote")
-OK = {"margin": 0.22, "total": 10_000, "flag_count": 0}
+OK = {"margin": 0.22, "total": 10_000, "flag_count": 0, "range_width": 0.2}
 
 
 def test_every_rule_cites_a_memo_section():
@@ -46,7 +46,7 @@ def test_agents_can_never_approve_and_unknown_actions_are_denied():
     kind=st.sampled_from(["human", "agent"]),
 )
 def test_forbid_always_wins_and_permit_is_required(margin, total, flags, role, kind):
-    ctx = {"margin": margin, "total": total, "flag_count": flags}
+    ctx = {"margin": margin, "total": total, "flag_count": flags, "range_width": 0.2}
     d = decide(POLICY, Principal(kind=kind, role=role), SEND, ctx)
     assert d.allowed == (bool(d.permits) and not d.forbids)
     if flags or kind == "agent":
@@ -67,7 +67,13 @@ def test_draft_reply_never_shows_cost_and_asks_for_missing_options():
         contact_email="buyer@acme.com",
     )
     line = PricedLine(
-        family="transformer", quantity=2, config={"kva": 75.0}, unit_cost=1234.5, method="test"
+        family="transformer",
+        quantity=2,
+        config={"kva": 75.0},
+        unit_cost=1234.5,
+        method="test",
+        p10=1200.0,
+        p90=1300.0,
     )
     drafted, decided = draft("Q-1", customer, [line], [], POLICY, date(2026, 11, 20))
     assert drafted["recipient"] == "buyer@acme.com"
@@ -85,8 +91,38 @@ def test_a_quote_at_exactly_the_target_margin_is_not_below_it():  # never again
         contact_email="buyer@acme.com",
     )
     lines = [
-        PricedLine(family="enclosure", quantity=1, config={}, unit_cost=504.33, method="t"),
-        PricedLine(family="transformer", quantity=4, config={}, unit_cost=2583.34, method="t"),
+        PricedLine(
+            family="enclosure",
+            quantity=1,
+            config={},
+            unit_cost=504.33,
+            method="t",
+            p10=500.0,
+            p90=510.0,
+        ),
+        PricedLine(
+            family="transformer",
+            quantity=4,
+            config={},
+            unit_cost=2583.34,
+            method="t",
+            p10=2500.0,
+            p90=2600.0,
+        ),
     ]
     _, decided = draft("Q-1", customer, lines, [], POLICY, date(2026, 11, 20))
     assert decided["bucket"] == "ready"
+
+
+def test_an_uncertain_cost_needs_a_senior():
+    assert bucket(POLICY, OK | {"range_width": 0.6})[0] == "needs_senior"
+    customer = Customer(
+        customer_id="C1",
+        name="Acme",
+        segment="utility",
+        email_domain="acme.com",
+        contact_email="buyer@acme.com",
+    )
+    no_range = PricedLine(family="transformer", quantity=1, config={}, unit_cost=100.0, method="t")
+    drafted, decided = draft("Q-1", customer, [no_range], [], POLICY, date(2026, 11, 20))
+    assert drafted["range_width"] == 1.0 and decided["rule_ids"] == ["R-WIDE-RANGE"]

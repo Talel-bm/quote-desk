@@ -58,6 +58,10 @@ uv run quote-desk clean --demo        # same engine on the unrelated field-servi
 uv run quote-desk profile --source PATH          # any new data: CSV folder, .csv or SQLite
 uv run quote-desk draft-contract --source PATH   # guessed contract (keys/types/links) to review
 uv run quote-desk clean --source PATH [--contract FILE]  # no --contract = auto draft + clean
+uv run quote-desk forge-train      # backtest + train + save the champion cost model (models/)
+uv run quote-desk forge-backtest   # the pre-registered backtest as JSON
+uv run quote-desk forge-oracle     # evals: model vs the generator's oracles
+uv run quote-desk serve            # API + web app (HOST/PORT); build web/ first: cd web && npm run build
 uv run quote-desk fetch-commodities   # one-time refresh of real metal prices (needs internet)
 uv run pytest                # run all tests
 uv run pytest path/to/test_file.py::test_name   # run a single test
