@@ -127,5 +127,6 @@ export type Onboarding = {
   repeated_order_quarantined?: boolean
   orphan_order_in_review?: boolean
   blank_prices_left_for_forge?: number
+  blank_prices_planted?: number
   shared_clients?: { found: number; right: number; true: number }
 }

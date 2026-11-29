@@ -14,6 +14,18 @@ def test_the_header_row_is_found_below_title_and_blank_lines():
     assert header_row(raw.dropna(how="all").reset_index(drop=True)) == 1
 
 
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [  # audit 4a: each of these picked the wrong row before
+        ([["Export", "2026-11-20", None], ["no", "nom", "segment"], ["1", "Acme", "OEM"]], 1),
+        ([["id", "name", None, None, "price"], ["1", "Acme", "x", "y", "9.5"]], 0),
+        ([["a title only"], ["1"], ["2"]], 0),  # nothing better: row 0
+    ],
+)
+def test_header_detection_on_awkward_sheets(rows, expected):
+    assert header_row(pd.DataFrame(rows)) == expected
+
+
 def test_the_workbook_reads_back_as_three_tables_with_their_french_headers(tmp_path):
     tables, truth = quebec.build()
     path = quebec.write(tables, truth, tmp_path)
@@ -45,4 +57,5 @@ def test_onboarding_from_scratch_recovers_the_structure_and_catches_the_mess(tmp
     result = score(quebec.write(tables, truth, tmp_path).parent)
     assert (result["keys_right"], result["links_right"]) == (3, 2)
     assert result["repeated_order_quarantined"] and result["orphan_order_in_review"]
+    assert result["blank_prices_left_for_forge"] == result["blank_prices_planted"] == 6
     assert result["shared_clients"]["right"] == result["shared_clients"]["true"]

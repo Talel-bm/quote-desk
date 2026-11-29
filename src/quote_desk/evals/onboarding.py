@@ -31,12 +31,34 @@ def score(folder: Path) -> dict:
     contract = load_contract_file(folder / "foundation" / "contract_draft.py")
 
     keys = {t: contract.table(t).primary_key for t in truth["keys"]}
-    links = {(t.name, fk.column, fk.ref_table) for t in contract.tables for fk in t.foreign_keys}
-    true_links = {tuple(link) for link in truth["links"]}
+    links = {
+        (t.name, fk.column, fk.ref_table, fk.ref_column)
+        for t in contract.tables
+        for fk in t.foreign_keys
+    }
+    true_links = {(t, c, ref, truth["keys"][ref][0]) for t, c, ref in truth["links"]}
 
     db = sqlite3.connect(folder / "foundation" / "foundation.sqlite")
-    quarantined = {r[0] for r in db.execute("SELECT key FROM quarantine")}
-    review = {r[0] for r in db.execute("SELECT key FROM review_queue")}
+    quarantined = {
+        r[0]
+        for r in db.execute(
+            "SELECT key FROM quarantine WHERE \"table\" = 'commandes' AND reason LIKE '%repeated%'"
+        )
+    }
+    review = {
+        r[0]
+        for r in db.execute(
+            "SELECT key FROM review_queue WHERE \"table\" = 'commandes'"
+            " AND reason = 'orphan reference' AND detail LIKE '%not in clients%'"
+        )
+    }
+    blanks = truth["planted"]["blank_prices"]
+    marks = ",".join("?" * len(blanks))
+    still_blank = db.execute(
+        f"SELECT COUNT(*) FROM commandes WHERE no_commande IN ({marks})"
+        " AND prix_unitaire_cad IS NULL",
+        blanks,
+    ).fetchone()[0]  # measured in the cleaned table, not copied from the answer key (audit 4a)
     db.close()
     planted = truth["planted"]
 
@@ -58,7 +80,8 @@ def score(folder: Path) -> dict:
         "links_extra": sorted(" ".join(x) for x in links - true_links),
         "repeated_order_quarantined": planted["repeated_order"] in quarantined,
         "orphan_order_in_review": planted["orphan_order"] in review,
-        "blank_prices_left_for_forge": len(planted["blank_prices"]),
+        "blank_prices_left_for_forge": int(still_blank),
+        "blank_prices_planted": len(blanks),
         "shared_clients": {
             "found": len(found),
             "right": right,

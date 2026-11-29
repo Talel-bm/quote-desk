@@ -334,6 +334,11 @@ source; the day-by-day world, five families, EDI and capacity stay roadmap).
   wrong link; repeated order quarantined; unknown client sent to review; blank prices
   left for Forge; shared clients 10/10 by email domain (easy by construction: name-only
   matching is roadmap). Shown on the Evidence page.
+- Audit (one agent): header detection picked a title or data row on awkward sheets (fixed:
+  fullest text-only row; one-column sheets stay ambiguous, documented); blank prices were
+  copied from the answer key, not measured (fixed: counted in the cleaned table); the
+  shared-clients line read as a product feature (reworded: a check on the data); scoring
+  now compares full links and checks table and reason.
 
 ### Step 5. Foundation v2 (day 3, ~11 h)
 - Contracts as YAML (ODCS v3.2 subset + `customProperties`: mappings, identity, units,

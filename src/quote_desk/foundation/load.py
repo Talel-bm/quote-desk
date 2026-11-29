@@ -34,11 +34,27 @@ SQLITE_SUFFIXES = {".sqlite", ".sqlite3", ".db"}
 EXCEL_SUFFIXES = {".xlsx", ".xlsm"}
 
 
+NUMBER_OR_DATE = r"^\s*[-+]?[\d.,]+\s*$|^\d{4}-\d{2}-\d{2}"
+
+
+def is_text_row(row: pd.Series) -> bool:
+    """A possible header: every filled cell is a word (no number, no date), none repeated."""
+    cells = row.dropna().astype(str).str.strip()
+    return bool(len(cells)) and not cells.str.match(NUMBER_OR_DATE).any() and cells.is_unique
+
+
 def header_row(raw: pd.DataFrame) -> int:
-    """The row that holds the column names: the first one at least 60% as full as the
-    fullest row. Title lines ("ERP export of ...") and blank lines above it are skipped."""
+    """The row that holds the column names: the fullest text-only row (earliest on a tie).
+
+    A title line ("Export | 2026-11-20") has fewer cells or a date in it; data rows have
+    numbers. Limit: on a one-column sheet a title line and the header look alike, so
+    the first one wins (audit 4a). No text-only row at all: row 0.
+    """
     filled = raw.notna().sum(axis=1)
-    return int((filled >= max(2, 0.6 * filled.max())).idxmax())
+    text = [i for i in range(len(raw)) if is_text_row(raw.iloc[i])]
+    if not text:
+        return 0
+    return max(text, key=lambda i: (filled.iloc[i], -i))
 
 
 def read_excel(path: Path) -> dict[str, pd.DataFrame]:

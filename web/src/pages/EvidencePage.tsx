@@ -126,12 +126,13 @@ export function EvidencePage() {
             <li>
               Planted problems: the repeated order was {src.repeated_order_quarantined ? 'quarantined' : 'missed'}; the
               order for an unknown client went {src.orphan_order_in_review ? 'to review' : 'unnoticed'};{' '}
-              {src.blank_prices_left_for_forge} blank prices were left for the cost model, not guessed.
+              {src.blank_prices_left_for_forge} of {src.blank_prices_planted} blank prices were left blank for the cost
+              model (counted in the cleaned table), not guessed.
             </li>
             <li>
-              Clients who are already North customers: {src.shared_clients.right} of {src.shared_clients.true} found,
-              matched by email domain ({src.shared_clients.found - src.shared_clients.right} wrong). Matching on name
-              variants alone is on the roadmap.
+              A check on the data, not yet a product feature: {src.shared_clients.true} of its clients share an email
+              domain with a North customer, so they are the same companies under other names. Matching them inside
+              Foundation (crosswalk, name-variant matching) is on the roadmap.
             </li>
           </ul>
         </section>
