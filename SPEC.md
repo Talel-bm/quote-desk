@@ -356,7 +356,7 @@ source; the day-by-day world, five families, EDI and capacity stay roadmap).
   shared-clients line read as a product feature (reworded: a check on the data); scoring
   now compares full links and checks table and reason.
 
-**Step 4b status (2026-11-29): built on branch `step-4b-supply-capacity`** (suppliers,
+**Step 4b status (2026-11-29): done** (suppliers,
 purchase orders, weekly shop capacity; ship dates and overtime come out of the queue).
 - Decisions: weekly hour buckets (owner, no SimPy); modules `generate/supply.py`,
   `generate/shop.py`, `generate/world_check.py` (the `generate/world/` split waits for 4e).
@@ -402,6 +402,17 @@ purchase orders, weekly shop capacity; ship dates and overtime come out of the q
   closed 47% (was 82%). Reading: queue-driven overtime is a large new hidden driver and
   the cost model has no shop-load feature. check-generator: LightGBM 13.4% (band 10-20),
   oracle 12.9%, estimators 16.4%.
+- Follow-up in the same step (pre-registered amendment, committed before the run): the
+  cost model gets the shop's open backlog on the quote date per work center
+  (`forge/backlog.py`; ERP facts only: won jobs ordered before the date, not shipped by
+  it, routing hours x qty / weekly hours). One run, Measured: WAPE 12.0% (12.2% without),
+  estimators 14.4%; beats estimators **fail** (gap 2.4, CI -1.3 to 5.7); beats best
+  baseline fail; coverage 79.3% (CI 75.4-82.8) pass; width 34% of P50; gap closed 50%.
+  Reading: the overtime a job meets is set weeks later, when it reaches the shop; the
+  backlog on the quote date says little about it. README and Evidence show the fail.
+  Lesson (owner): 6a ran before Step 4 (interview cut), so its claim rested on a world
+  without queues; any step that changes the world now re-runs every downstream
+  pre-registered eval before merge.
 - Tests: `tests/test_world_4b.py` (32: hand-checked bookings, supplier rules, world
   invariants, cost recomputed from PO prices, Foundation on the new tables, never-again);
   mutation check 22/22 killed after two survivors got tests (overtime cap checked with
