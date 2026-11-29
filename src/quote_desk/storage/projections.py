@@ -161,7 +161,8 @@ def followup_drafted(conn: sqlite3.Connection, event: StoredEvent) -> None:
 def followup_decided(conn: sqlite3.Connection, event: StoredEvent) -> None:
     p = event.payload
     conn.execute(
-        "UPDATE inbox_items SET bucket = 'approved', last_position = ? WHERE quote_id = ?",
+        "UPDATE inbox_items SET bucket = 'approved', last_position = ?"
+        " WHERE quote_id = ? AND bucket != 'expired'",  # the quote stays sent; expired stays
         (event.position, p["quote_id"]),
     )
     row = conn.execute(
@@ -180,6 +181,12 @@ def quote_expired(conn: sqlite3.Connection, event: StoredEvent) -> None:
         "UPDATE inbox_items SET bucket = 'expired', last_position = ? WHERE quote_id = ?",
         (event.position, p["quote_id"]),
     )
+    row = conn.execute(
+        "SELECT data FROM quote_view WHERE quote_id = ?", (p["quote_id"],)
+    ).fetchone()
+    followup = json.loads(row["data"]).get("followup") if row else None
+    if followup and followup.get("status") == "pending":  # expiry closes a pending follow-up
+        merge_quote_view(conn, p["quote_id"], followup=followup | {"status": "closed"})
     merge_quote_view(conn, p["quote_id"], expired=True)
     add_history(conn, p["quote_id"], event, f"Expired: {p['reason']}")
 

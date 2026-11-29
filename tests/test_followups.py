@@ -93,3 +93,41 @@ def test_a_month_later_both_quotes_have_expired(sent_quote):
     live = projections.dump(conn)
     projections.rebuild(conn)
     assert projections.dump(conn) == live  # the screens are still just the log, replayed
+
+
+def test_a_follow_up_for_an_expired_quote_cannot_be_sent(sent_quote):  # audit 8b #1
+    conn, deps = sent_quote
+    advance(conn, deps.clock, 8)  # follow-up drafted
+    advance(conn, deps.clock, 31)  # then the quote expires
+    with pytest.raises(inbox.NotAllowed, match="expired"):
+        decide_followup(conn, "Q-0001", "approved", "estimator", deps.policy, deps.clock)
+    assert len(inbox.outbox(conn)) == 1  # only the original quote
+
+
+def test_an_expired_quote_cannot_be_approved_or_expire_twice(sent_quote):  # audit 8b #2
+    conn, deps = sent_quote
+    advance(conn, deps.clock, 31)  # Q-0002 was pending: it expires
+    with pytest.raises(inbox.AlreadyDecided):
+        inbox.decide_quote(
+            conn,
+            "Q-0002",
+            "approved",
+            "estimator",
+            deps.policy,
+            deps.clock,
+            inbox.version(conn, "Q-0002"),
+        )
+    advance(conn, deps.clock, 1)
+    expiries = conn.execute(
+        "SELECT COUNT(*) FROM events WHERE type = 'quote.expired' AND stream = 'quote:Q-0002'"
+    ).fetchone()[0]
+    assert expiries == 1
+
+
+def test_a_follow_up_decision_never_moves_an_expired_quote(sent_quote):  # audit 8b #3
+    conn, deps = sent_quote
+    advance(conn, deps.clock, 8)
+    decide_followup(conn, "Q-0001", "rejected", "estimator", deps.policy, deps.clock)
+    advance(conn, deps.clock, 31)
+    bucket = next(i["bucket"] for i in inbox.inbox(conn) if i["quote_id"] == "Q-0001")
+    assert bucket == "expired"

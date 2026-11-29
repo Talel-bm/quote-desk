@@ -44,7 +44,7 @@ def all_facts(conn: sqlite3.Connection) -> list[QuoteFacts]:
                 }
             elif q is None:
                 continue
-            elif e.type == "quote.decided":
+            elif e.type == "quote.decided" and q["status"] != "expired":
                 q["status"] = "sent" if p["decision"] == "approved" else "rejected"
             elif e.type == "email.staged":
                 q["sent_at"] = e.sim_at
@@ -57,7 +57,11 @@ def all_facts(conn: sqlite3.Connection) -> list[QuoteFacts]:
 
 
 def run_agent(conn: sqlite3.Connection, now: datetime) -> list[dict]:
-    """Do everything that is due at `now`; return what was done."""
+    """Do everything that is due at `now`; return what was done.
+
+    Must run inside a transaction: the facts it reads and the events it writes are one
+    unit, so two overlapping advances cannot both draft the same follow-up (audit 8b #4).
+    """
     facts = {q.quote_id: q for q in all_facts(conn)}
     done = []
     for action in due(list(facts.values()), now):
@@ -83,8 +87,7 @@ def run_agent(conn: sqlite3.Connection, now: datetime) -> list[dict]:
                     "reason": action.reason,
                 },
             )
-        with transaction(conn):
-            append(conn, [event])
+        append(conn, [event])  # inside the caller's transaction
         done.append({"kind": action.kind, "quote_id": q.quote_id, "reason": action.reason})
     return done
 
@@ -109,7 +112,8 @@ def advance(conn: sqlite3.Connection, clock: SimClock, days: int) -> dict:
                 )
             ],
         )
-    return {"business_date": now.date().isoformat(), "actions": run_agent(conn, now)}
+        actions = run_agent(conn, now)
+    return {"business_date": now.date().isoformat(), "actions": actions}
 
 
 def followup_summary(conn: sqlite3.Connection) -> dict[str, int]:
@@ -138,6 +142,10 @@ def decide_followup(
     with transaction(conn):
         events = read_stream(conn, stream)
         drafts = [e for e in events if e.type == "followup.drafted"]
+        if drafts and any(
+            e.type == "quote.expired" and e.position > drafts[-1].position for e in events
+        ):
+            raise NotAllowed("the quote expired: its follow-up can no longer be sent")
         if not drafts or any(
             e.type == "followup.decided" for e in events if e.position > drafts[-1].position
         ):

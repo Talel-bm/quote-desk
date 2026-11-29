@@ -36,8 +36,8 @@ def quote_facts(conn: sqlite3.Connection, quote_id: str) -> tuple[dict, list[str
             drafted, position, decided = event.payload, event.position, False
         elif event.type == "policy.decided":
             flags = event.payload["flags"]
-        elif event.type == "quote.decided":
-            decided = True
+        elif event.type in ("quote.decided", "quote.expired"):
+            decided = True  # expired is final for this draft: a new draft is needed
     if drafted is None:
         raise KeyError(f"no draft for {quote_id}")
     return drafted, flags, position, decided

@@ -579,6 +579,12 @@ generated slips; five hand-made mutants each caught.
   `followup.decided`, `quote.expired`, with projections (inbox Follow-ups tab, expired
   under Done); rebuild == live tested. Metric: follow-ups drafted / sent / not sent.
 - Not simulated yet: customer replies (so every sent quote is followed up, then expires).
+- Audit (one agent): a follow-up could still be sent after its quote expired, and an
+  expired quote could still be approved and emailed (fixed: expiry is final for a draft
+  and closes a pending follow-up; never-again tests); an expired quote could expire twice
+  (fixed); a follow-up decision moved an expired quote out of Done (fixed); two
+  overlapping advances could both draft a follow-up (fixed: facts read and actions
+  written in one transaction).
 - Also in this step: the Space shows the real commit id (VERSION file written at upload).
 
 ### Step 9. Operations app (day 7, ~11 h)
