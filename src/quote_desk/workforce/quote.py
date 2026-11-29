@@ -52,7 +52,9 @@ def describe(line: PricedLine) -> str:
     return f"{line.family} ({options})" if options else line.family
 
 
-def reply_text(customer: Customer, lines: list[dict[str, Any]], valid_until: date) -> str:
+def reply_text(
+    customer: Customer, lines: list[dict[str, Any]], valid_until: date, intro: str | None = None
+) -> str:
     rows = [
         f"- {line['description']}: {line['qty']} x ${line['unit_price']:,.2f}"
         f" = ${line['qty'] * line['unit_price']:,.2f}"
@@ -63,7 +65,8 @@ def reply_text(customer: Customer, lines: list[dict[str, Any]], valid_until: dat
         for line in lines
         if line["missing"]
     ]
-    text = [f"Hello {customer.name},", "", "Thank you for your request. Our quotation:", *rows]
+    opening = intro or "Thank you for your request. Our quotation:"
+    text = [f"Hello {customer.name},", "", opening, *rows]
     if questions:
         text += ["", "To finalize, could you confirm the following:", *questions]
     text += [
@@ -83,8 +86,11 @@ def draft(
     flags: list[str],
     policy: Policy,
     today: date,
+    intro: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return the `quote.drafted` and `policy.decided` payloads for one RFQ."""
+    """Return the `quote.drafted` and `policy.decided` payloads for one RFQ.
+
+    `intro` replaces the reply's opening line (e.g. for a revised quote)."""
     margin = target_margin(policy, customer.segment)
     lines: list[dict[str, Any]] = []
     for line in priced:
@@ -119,7 +125,7 @@ def draft(
         "lines": lines,
         "total": total,
         "range_width": range_width(priced),
-        "reply": reply_text(customer, lines, valid_until),
+        "reply": reply_text(customer, lines, valid_until, intro),
     }
     context = {
         "margin": margin_of(lines, total),

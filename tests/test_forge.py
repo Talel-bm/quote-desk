@@ -35,7 +35,7 @@ PRICES_LONG = pd.DataFrame(
         "usd_per_kg": [10.0, 2.0, 12.0, 2.5],
     }
 )
-POS = pd.DataFrame({"part_number": ["SHEET", "ESTEEL"], "unit_price": [1.0, 2.5]})
+POS = pd.DataFrame({"part_number": ["SHEET"], "unit_price": [1.0], "order_date": ["2026-10-20"]})
 ROUTINGS = pd.DataFrame({"part_number": ["TX-A", "TX-A"], "labor_hours": [3.0, 1.0]})
 
 

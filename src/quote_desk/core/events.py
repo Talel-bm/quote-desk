@@ -47,6 +47,13 @@ class EmailReceived(BaseModel):
     body: str
 
 
+class RunStarted(BaseModel):
+    """A run that does not start from an email (e.g. repricing after a metal move)."""
+
+    kind: str
+    detail: str = ""
+
+
 class StepFinished(BaseModel):
     step: str  # "extract", "price", "policy", "draft"
     ok: bool
@@ -65,6 +72,7 @@ class QuoteDrafted(BaseModel):
     lines: list[dict[str, Any]]  # family, config, qty, unit cost, unit price
     total: float
     range_width: float = 1.0  # (P90 - P10) / P50 of the cost; 1.0 = no model range
+    revision: dict[str, Any] | None = None  # set when this draft revises an open quote
     reply: str  # draft reply email
 
 
@@ -97,6 +105,7 @@ class EmailStaged(BaseModel):
 
 PAYLOADS: dict[str, type[BaseModel]] = {
     "email.received": EmailReceived,
+    "run.started": RunStarted,
     "step.finished": StepFinished,
     "run.finished": RunFinished,
     "quote.drafted": QuoteDrafted,

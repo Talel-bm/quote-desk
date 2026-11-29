@@ -35,7 +35,7 @@ def add_history(conn: sqlite3.Connection, quote_id: str, event: StoredEvent, tex
     merge_quote_view(conn, quote_id, history=history)
 
 
-@projector("email.received")
+@projector("email.received", "run.started")
 def run_started(conn: sqlite3.Connection, event: StoredEvent) -> None:
     if event.run_id:
         conn.execute(

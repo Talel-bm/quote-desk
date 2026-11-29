@@ -154,3 +154,26 @@ def price_with_model(
         method="cost model: should-cost x learned ratio, calibrated 80% range",
         similar=similar,
     )
+
+
+def price_part(
+    pricer: Pricer,
+    part: str,
+    quantity: int,
+    customer: dict | None,
+    as_of: str,
+    plan: Planning | None = None,
+) -> dict[str, float]:
+    """Expected unit cost and range of a known catalog part, optionally under shocked
+    prices (`plan` from should_cost.shock). Used to reprice open quotes."""
+    plan = plan or pricer.plan
+    item = pricer.items.set_index("part_number").loc[part]
+    sc = should_cost(plan, part, as_of, pricer.meta["facts"]["loaded_rate"])
+    row = {col: item.get(col) for col in OPTION_COLUMNS} | {
+        "product_family": item["product_family"], "part_number": part, "quantity": quantity,
+        "quote_date": as_of, "sc_material": sc["material"], "sc_labor": sc["labor"],
+        "should_cost": sc["total"], "segment": (customer or {}).get("segment"),
+        "customer_id": (customer or {}).get("customer_id"),
+    }  # fmt: skip
+    costs = predict_costs(pricer.model, pd.DataFrame([row]), plan.prices).iloc[0]
+    return {k: float(costs[k]) for k in ("p10", "p50", "p90")}

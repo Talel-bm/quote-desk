@@ -6,14 +6,14 @@ Everything comes from Foundation's cleaned ERP tables, never from the generator 
 - metal prices: the latest month published BEFORE the quote month (a quote cannot know
   this month's average yet);
 - sheet steel has no public index: it is priced at a fixed share of the electrical-steel
-  index, the share read from the plant's own purchase orders;
+  index, the share read from the plant's sheet-steel purchase orders against the index;
 - hardware kits: their standard cost from the item master;
 - labor: routing hours x a "loaded" rate (labor plus overhead per hour), measured on
   recent jobs in the training window (`loaded_rate`).
 The cost model then learns only what should-cost misses (ratio target, ADR 6).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -59,8 +59,14 @@ def planning(items, boms, routings, prices_long, open_pos) -> Planning:
     hours = routings.groupby("part_number")["labor_hours"].sum()
     std_cost = items.set_index("part_number")["std_cost"].dropna()
     prices = prices_long.pivot(index="month", columns="metal", values="usd_per_kg").sort_index()
-    po = open_pos.groupby("part_number")["unit_price"].median()
-    sheet_share = float(po["SHEET"] / po["ESTEEL"])
+    # Sheet steel's price as a share of the electrical-steel index, from the plant's
+    # sheet-steel purchase orders and the index of the month they were ordered.
+    sheet = open_pos[open_pos["part_number"] == "SHEET"]
+    if sheet.empty:
+        raise ValueError("no sheet-steel purchase order to price sheet steel from")
+    index = prices["electrical_steel"]
+    months = sheet["order_date"].astype(str).str[:7].map(lambda m: index[index.index <= m].iloc[-1])
+    sheet_share = float((sheet["unit_price"] / months).median())
     return Planning(boms, hours, std_cost, prices, sheet_share)
 
 
@@ -118,3 +124,11 @@ def add_should_cost(df: pd.DataFrame, plan: Planning, rate: float) -> pd.DataFra
     out["sc_labor"] = [s["labor"] for s in parts]
     out["should_cost"] = [s["total"] for s in parts]
     return out
+
+
+def shock(plan: Planning, metal: str, change: float) -> Planning:
+    """The same planning data with one metal's latest published price moved by `change`
+    (e.g. +0.12 for copper up 12%): the "what if copper moves" scenario."""
+    prices = plan.prices.copy()
+    prices.loc[prices.index[-1], metal] *= 1 + change
+    return replace(plan, prices=prices)

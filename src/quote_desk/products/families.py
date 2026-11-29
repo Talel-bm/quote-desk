@@ -6,7 +6,7 @@ priced. More families are added in Step 4; the registry `FAMILIES` is what the r
 of the code uses.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -41,6 +41,20 @@ FAMILIES: dict[str, type[BaseModel]] = {
     "transformer": TransformerConfig,
     "enclosure": EnclosureConfig,
 }
+
+
+def catalog_config(family: str, row: dict[str, Any]) -> dict[str, Any]:
+    """A catalog row's options as a valid config: blanks dropped, whole floats as ints
+    (pandas stores 480 as 480.0 once a column has a blank)."""
+    config = {}
+    for name in FAMILIES[family].model_fields:
+        value = row.get(name)
+        if value is None or value != value:  # None or NaN
+            continue
+        if isinstance(value, float) and value.is_integer() and name != "kva":
+            value = int(value)
+        config[name] = value
+    return FAMILIES[family].model_validate(config).model_dump()
 
 
 def missing_options(family: str, config: BaseModel) -> list[str]:

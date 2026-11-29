@@ -153,6 +153,7 @@ CONTRACT = Contract(
                 "valid_until": "date",
                 "est_unit_cost": "float",
                 "quoted_unit_price": "float",
+                "price_basis": "category",
                 "status": "category",
             },  # fmt: skip
             foreign_keys=[
