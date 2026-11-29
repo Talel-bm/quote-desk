@@ -83,7 +83,9 @@ def quote_drafted(conn: sqlite3.Connection, event: StoredEvent) -> None:
         ),
     )
     fields = ("customer", "recipient", "lines", "total", "reply")
-    merge_quote_view(conn, p["quote_id"], **{k: p[k] for k in fields}, run_id=event.run_id)
+    merge_quote_view(
+        conn, p["quote_id"], **{k: p[k] for k in fields}, run_id=event.run_id, decision=None
+    )
     add_history(conn, p["quote_id"], event, "Draft prepared by the quote agent")
 
 
@@ -122,6 +124,7 @@ def quote_decided(conn: sqlite3.Connection, event: StoredEvent) -> None:
         (p["decision"], event.position, p["quote_id"]),
     )
     note = f" ({p['reason']})" if p["reason"] else ""
+    merge_quote_view(conn, p["quote_id"], decision=p["decision"])
     add_history(
         conn,
         p["quote_id"],

@@ -46,6 +46,7 @@ export type Quote = {
   reply: string
   policy?: { bucket: Bucket; rule_ids: string[]; reasons: string[]; flags: string[]; policy_version: string }
   history: { position: number; at: string; text: string }[]
+  decision: 'approved' | 'rejected' | null
   version: number
 }
 

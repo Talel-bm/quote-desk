@@ -21,17 +21,26 @@ class NotAllowed(Exception):
     """The policy does not permit this person to take this action."""
 
 
-def quote_facts(conn: sqlite3.Connection, quote_id: str) -> tuple[dict, list[str]]:
-    """The latest draft payload and its warnings, read from the quote's events."""
-    drafted, flags = None, []
+class AlreadyDecided(Exception):
+    """This draft already has a decision; a new draft is needed for a new one."""
+
+
+def quote_facts(conn: sqlite3.Connection, quote_id: str) -> tuple[dict, list[str], int, bool]:
+    """The latest draft, its warnings, its position in the log, and whether it is decided.
+
+    A decision belongs to one draft: a later draft (e.g. after repricing) starts undecided.
+    """
+    drafted, flags, position, decided = None, [], 0, False
     for event in read_stream(conn, f"quote:{quote_id}"):
         if event.type == "quote.drafted":
-            drafted = event.payload
+            drafted, position, decided = event.payload, event.position, False
         elif event.type == "policy.decided":
             flags = event.payload["flags"]
+        elif event.type == "quote.decided":
+            decided = True
     if drafted is None:
         raise KeyError(f"no draft for {quote_id}")
-    return drafted, flags
+    return drafted, flags, position, decided
 
 
 def decide_quote(
@@ -41,21 +50,24 @@ def decide_quote(
     role: str,
     policy: Policy,
     clock: Clock,
+    expected_version: int,
     reason: str = "",
-    expected_version: int | None = None,
 ) -> int:
     """Record an approval or rejection; on approval, stage the reply in the outbox.
 
     The recipient is the contact on the customer record (set when the draft was made).
 
     Returns the position of the decision event. `expected_version` is the quote
-    version the person was looking at; if it changed meanwhile, nothing is written.
+    version the person was looking at (required): if it changed meanwhile, nothing is
+    written. A draft can be decided once; deciding it again raises AlreadyDecided.
     """
     if decision not in ("approved", "rejected"):
         raise ValueError("decision must be 'approved' or 'rejected'")
     stream = f"quote:{quote_id}"
     with transaction(conn):
-        drafted, flags = quote_facts(conn, quote_id)
+        drafted, flags, draft_position, decided = quote_facts(conn, quote_id)
+        if decided:
+            raise AlreadyDecided(f"{quote_id} was already decided; nothing was changed")
         if decision == "approved":
             total = drafted["total"]
             context = {
@@ -70,7 +82,6 @@ def decide_quote(
                 raise NotAllowed(
                     "; ".join(verdict.reasons) or "no rule permits this, or no customer on file"
                 )
-        expect = {stream: expected_version} if expected_version is not None else None
         (event,) = append(
             conn,
             [
@@ -79,19 +90,25 @@ def decide_quote(
                     type="quote.decided",
                     actor=f"user:{role}",
                     sim_at=clock.now(),
-                    payload={"quote_id": quote_id, "decision": decision, "reason": reason},
+                    payload={
+                        "quote_id": quote_id,
+                        "decision": decision,
+                        "reason": reason,
+                        "draft_position": draft_position,
+                    },
                 )
             ],
-            expect=expect,
+            expect={stream: expected_version},
         )
         if decision == "approved":
             conn.execute(
-                "INSERT INTO outbox (key, quote_id, approval_position, recipient, body)"
-                " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO outbox (key, quote_id, approval_position, draft_position,"
+                " recipient, body) VALUES (?, ?, ?, ?, ?, ?)",
                 (
-                    f"{quote_id}:{event.position}",
+                    f"{quote_id}:{draft_position}",
                     quote_id,
                     event.position,
+                    draft_position,
                     drafted["recipient"],
                     drafted["reply"],
                 ),
@@ -109,6 +126,7 @@ def decide_quote(
                             "quote_id": quote_id,
                             "recipient": drafted["recipient"],
                             "approval_position": event.position,
+                            "draft_position": draft_position,
                         },
                     )
                 ],

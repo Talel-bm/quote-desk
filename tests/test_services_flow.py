@@ -8,13 +8,18 @@ from quote_desk.services.rfq import submit_rfq
 from quote_desk.services.worker import run_once
 from quote_desk.storage import projections
 from quote_desk.storage.db import connect
-from quote_desk.storage.events import ConcurrencyError, verify_chain
+from quote_desk.storage.events import verify_chain
 
 
 @pytest.fixture
 def setup(tmp_path):
     conn = connect(tmp_path / "app.sqlite")
     return conn, fake_deps()
+
+
+def v(conn, item):
+    """The quote version currently on screen."""
+    return inbox.version(conn, item["quote_id"])
 
 
 def only_item(conn):
@@ -61,7 +66,9 @@ def test_payment_change_email_is_flagged_and_cannot_be_approved(setup):
     assert item["bucket"] == "flagged" and item["rule_ids"] == ["R-WARNING"]
     for role in ("estimator", "senior"):
         with pytest.raises(inbox.NotAllowed):
-            inbox.decide_quote(conn, item["quote_id"], "approved", role, deps.policy, deps.clock)
+            inbox.decide_quote(
+                conn, item["quote_id"], "approved", role, deps.policy, deps.clock, v(conn, item)
+            )
     assert inbox.outbox(conn) == []
 
 
@@ -72,8 +79,12 @@ def test_estimator_cannot_approve_what_needs_a_senior(setup):
     item = only_item(conn)
     assert item["bucket"] == "needs_senior"
     with pytest.raises(inbox.NotAllowed):
-        inbox.decide_quote(conn, item["quote_id"], "approved", "estimator", deps.policy, deps.clock)
-    inbox.decide_quote(conn, item["quote_id"], "approved", "senior", deps.policy, deps.clock)
+        inbox.decide_quote(
+            conn, item["quote_id"], "approved", "estimator", deps.policy, deps.clock, v(conn, item)
+        )
+    inbox.decide_quote(
+        conn, item["quote_id"], "approved", "senior", deps.policy, deps.clock, v(conn, item)
+    )
     assert len(inbox.outbox(conn)) == 1
 
 
@@ -86,7 +97,7 @@ def test_a_stale_screen_cannot_overwrite_a_newer_decision(setup):
     inbox.decide_quote(
         conn, quote_id, "rejected", "estimator", deps.policy, deps.clock, expected_version=seen
     )
-    with pytest.raises(ConcurrencyError):
+    with pytest.raises(inbox.AlreadyDecided):
         inbox.decide_quote(
             conn, quote_id, "approved", "estimator", deps.policy, deps.clock, expected_version=seen
         )

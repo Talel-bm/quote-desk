@@ -5,6 +5,7 @@ approved fields only; it never contains costs or margins, and the raw customer e
 not an input here at all (ADR 8).
 """
 
+import math
 from datetime import date, timedelta
 from typing import Any
 
@@ -14,18 +15,22 @@ from quote_desk.workforce.policy import Policy, bucket, target_margin
 
 
 def unit_price(cost: float, margin: float) -> float:
-    """Price such that (price - cost) / price = margin."""
-    return round(cost / (1 - margin), 2)
+    """Price such that (price - cost) / price is at least `margin`.
+
+    Rounded UP to the cent, so rounding can never push a quote below its target margin
+    (and trip a "below 18%" rule when the target is exactly 18%: audit N1).
+    """
+    return math.ceil(round(cost / (1 - margin) * 100, 6)) / 100
 
 
 def margin_of(lines: list[dict[str, Any]], total: float) -> float:
-    """Quoted margin, (price - cost) / price, rounded to 4 decimals.
+    """Quoted margin, (price - cost) / price, rounded to 9 decimals.
 
-    Rounding matters: prices are rounded to cents, so a quote priced exactly at an 18%
-    target can come out at 17.9999% and wrongly trip an "under 18%" rule.
+    The 9-decimal rounding only removes floating-point dust (0.17999999999 for 0.18);
+    prices are rounded up to the cent, so a real margin below target cannot be hidden.
     """
     cost = sum(line["qty"] * line["unit_cost"] for line in lines)
-    return round((total - cost) / total, 4) if total else 0.0
+    return round((total - cost) / total, 9) if total else 0.0
 
 
 def describe(line: PricedLine) -> str:
@@ -70,14 +75,15 @@ def draft(
     lines: list[dict[str, Any]] = []
     for line in priced:
         options = FAMILIES[line.family].model_validate(line.config)
+        cost = round(line.unit_cost, 2)  # price from the same cost the margin check uses
         lines.append(
             {
                 "family": line.family,
                 "qty": line.quantity,
                 "config": line.config,
                 "description": describe(line),
-                "unit_cost": round(line.unit_cost, 2),
-                "unit_price": unit_price(line.unit_cost, margin),
+                "unit_cost": cost,
+                "unit_price": unit_price(cost, margin),
                 "missing": missing_options(line.family, options),
                 "method": line.method,
                 "similar": [s.model_dump() for s in line.similar],

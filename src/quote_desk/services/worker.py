@@ -12,7 +12,7 @@ from quote_desk import config
 from quote_desk.core.clock import SystemClock
 from quote_desk.foundation import read
 from quote_desk.intake.llm import FakeLLM, LLMClient
-from quote_desk.services.rfq import Deps, process_rfq
+from quote_desk.services.rfq import Deps, finish, process_rfq
 from quote_desk.storage import jobs
 from quote_desk.storage.db import connect, transaction
 from quote_desk.workforce.policy import Policy, load_policy
@@ -55,7 +55,9 @@ def run_once(conn: sqlite3.Connection, deps: Deps) -> bool:
             jobs.complete(conn, job["id"])
     except Exception as exc:  # recorded and retried; never kills the worker
         with transaction(conn):
-            jobs.fail(conn, job["id"], f"{type(exc).__name__}: {exc}"[:500])
+            gave_up = jobs.fail(conn, job["id"], f"{type(exc).__name__}: {exc}"[:500])
+        if gave_up and job["kind"] == "rfq":  # the run must end, not stay "running"
+            finish(conn, job["payload"]["run_id"], "failed", deps.clock)
     return True
 
 

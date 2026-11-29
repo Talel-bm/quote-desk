@@ -8,12 +8,13 @@ Conditions use a closed set of operators, so the file never runs code.
 and a senior is permitted. `bucket()` turns that into the inbox bucket.
 """
 
+import math
 import operator
 from collections.abc import Callable
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 OPS: dict[str, Callable[[Any, Any], bool]] = {
     "<": operator.lt,
@@ -24,6 +25,12 @@ OPS: dict[str, Callable[[Any, Any], bool]] = {
     "!=": operator.ne,
     "in": lambda a, b: a in b,
 }
+
+
+# The facts rules may test, and the actions they may govern. A rule naming anything else
+# is refused when the policy loads (a typo must never silently disable a rule: audit R1).
+CONTEXT_FIELDS = ("margin", "total", "flag_count")
+ACTIONS = ("quote.approve_send",)
 
 
 class Condition(BaseModel):
@@ -63,6 +70,19 @@ class Policy(BaseModel):
     pricing: Pricing
     rules: list[Rule]
 
+    @model_validator(mode="after")
+    def known_names_only(self) -> "Policy":
+        ids = [r.id for r in self.rules]
+        if len(ids) != len(set(ids)):
+            raise ValueError("rule ids must be unique")
+        for rule in self.rules:
+            if rule.action not in ACTIONS:
+                raise ValueError(f"{rule.id}: unknown action {rule.action!r}")
+            for cond in rule.when:
+                if cond.field not in CONTEXT_FIELDS:
+                    raise ValueError(f"{rule.id}: unknown field {cond.field!r}")
+        return self
+
 
 class Principal(BaseModel):
     kind: Literal["human", "agent"]
@@ -88,10 +108,19 @@ def principal_matches(match: PrincipalMatch, who: Principal) -> bool:
     return not (match.roles_not_in is not None and who.role in match.roles_not_in)
 
 
+def check_context(context: dict[str, Any]) -> None:
+    """Every fact a rule may test must be present and a finite number.
+
+    Otherwise a forbid rule could fail to fire (NaN < 0.18 is False) and let a quote
+    through: better to refuse to decide at all.
+    """
+    for name in CONTEXT_FIELDS:
+        value = context.get(name)
+        if not isinstance(value, int | float) or not math.isfinite(value):
+            raise ValueError(f"cannot decide: {name} is missing or not a finite number ({value!r})")
+
+
 def condition_holds(cond: Condition, context: dict[str, Any]) -> bool:
-    """A condition on a missing field never holds (it cannot be checked)."""
-    if cond.field not in context or context[cond.field] is None:
-        return False
     return OPS[cond.op](context[cond.field], cond.value)
 
 
@@ -105,6 +134,7 @@ def rule_matches(rule: Rule, who: Principal, action: str, context: dict[str, Any
 
 def decide(policy: Policy, who: Principal, action: str, context: dict[str, Any]) -> Decision:
     """Allowed only if some permit matches and no forbid matches."""
+    check_context(context)
     matched = [r for r in policy.rules if rule_matches(r, who, action, context)]
     permits = [r.id for r in matched if r.effect == "permit"]
     forbids = [r for r in matched if r.effect == "forbid"]

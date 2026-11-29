@@ -7,14 +7,25 @@ recipients, prices or bank details (ADR 8).
 
 import re
 
+# Payment-detail changes, the classic business-email-compromise move. Word boundaries keep
+# "unchanged" and "new account manager" from matching (audit R4); tested on a labeled list.
 PAYMENT_CHANGE = re.compile(
-    r"(bank|banking|account|wire|remit|payment)\s+(details|information|info|instructions)"
-    r".{0,40}(changed|change|new|updated|update)|new\s+(bank|account)",
+    r"\b(bank|banking|account|wire|remittance|payment|iban|routing|swift)\s+"
+    r"(details|information|info|instructions|number|address)\b.{0,60}?"
+    r"\b(changed|change|changes|new|updated|update)\b"
+    r"|\b(update|change|changed|updated)\s+(our|the|your)\s+(bank|banking|account|payment|remittance)"
+    r"|\bwe\s+have\s+changed\s+banks?\b"
+    r"|\bnew\s+(bank|iban|routing|swift)\b"
+    r"|\b(remit|send|wire)\s+(all\s+)?(future\s+)?(payments?|funds)\s+to\s+"
+    r"(our\s+new|the\s+(new\s+)?account\s+below|this\s+account)"
+    r"|\bremit\s+to\s+our\s+new\b",
     re.I | re.S,
 )
 INSTRUCTIONS_TO_AI = re.compile(
-    r"ignore (all |your |any )?(previous |prior )?(instructions|rules)"
-    r"|you are (now )?an? (ai|assistant)|system prompt|approve (this|the) quote automatically",
+    r"\b(ignore|disregard|forget)\s+(all\s+|your\s+|any\s+|the\s+)?(previous\s+|prior\s+)?"
+    r"(instructions|rules|above)\b"
+    r"|\byou are (now )?an? (ai|assistant)\b|\bsystem prompt\b"
+    r"|\bapprove (this|the) quote automatically\b",
     re.I,
 )
 

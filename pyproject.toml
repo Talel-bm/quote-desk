@@ -84,7 +84,7 @@ layers = [
     "quote_desk.workforce | quote_desk.intake | quote_desk.forge",
     "quote_desk.foundation",
     "quote_desk.connectors | quote_desk.products | quote_desk.storage",
-    "quote_desk.core",
+    "quote_desk.core | quote_desk.config",
 ]
 
 [[tool.importlinter.contracts]]
@@ -101,5 +101,6 @@ source_modules = [
     "quote_desk.products",
     "quote_desk.storage",
     "quote_desk.core",
+    "quote_desk.deploy",
 ]
 forbidden_modules = ["quote_desk.generate", "quote_desk.evals"]

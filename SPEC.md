@@ -212,8 +212,26 @@ projections, jobs, timers, journal, outbox, llm_calls); `models/<id>/`; `truth/`
 
 ## 4. Build plan
 
-Budget: ~85 hours, 2026-11-25 to 2026-12-01; interview 2026-12-02. Each step is a branch
-`step-N-<name>`, merged `--no-ff`. Steps 0-1 of v1/v2 (generate, foundation v1) are done.
+Each step is a branch `step-N-<name>`, merged `--no-ff`. Steps 0-2 (scaffold, generate,
+foundation v1) are done.
+
+### Interview plan (revised 2026-11-29: 3 days left, interview 2026-12-02)
+The original budget (~85 h over 7 days) did not survive: Step 3 took most of the time.
+The cut keeps the 5-minute demo whole: *a request → an honest cost range with its
+evidence → approve → copper moves → affected quotes repriced → a fraud email stopped →
+the evidence page*. Everything else in Steps 4-10 stays designed and becomes the roadmap.
+
+| When | Step | Scope for the interview |
+|---|---|---|
+| Nov 29 | **3** finish | audit, deploy on the Space (paid cpu-upgrade, sleeps after 1 h), SPEC status |
+| Nov 30 | **6a Forge v1** on the current North data (2 families) | realistic estimator (ADR 0015) and a margin-realistic win model in today's generator; should-cost from the ERP's BOMs and routings at prices known before the quote date; log(actual / should-cost) target; LightGBM P10/P50/P90 + hand-written conformal calibration; rolling-origin backtest training only on shipped jobs; baseline ladder incl. estimator-implied cost; paired block-bootstrap CIs; `evals/preregistration.yaml` before the scored run; model folder + model card; the inbox shows range, drivers and similar jobs |
+| Dec 1 | **8a Workforce v1** | repricing: `reprice --copper +12%` (and the next real monthly print) re-prices firm open quotes and sends only those under the margin floor to the inbox with the reason and the change; Policy page (rules + "simulate on past decisions"); Evidence page from generated JSON with freshness tests; a Gemini provider behind a per-visitor gate so a visitor's own email works; README with the numbers; deploy; rehearse |
+| cut order if late | | policy simulation → Gemini gate → model card polish |
+
+Moved to after the interview (unchanged designs below): Step 4 (world v2, Québec plant,
+5 families, formats), Step 5 (Foundation v2), Step 7 (measured intake with held-out set),
+the rest of Step 8 (event-bus agents, timers, crash fuzzing, supply impact, 10-day
+replay), Step 9's remaining pages, Step 10's sealed world.
 
 ### Working method for every step (adapted from CoverageCheck)
 1. Read this spec's section; survey the real data with small scratch scripts.
@@ -241,6 +259,45 @@ tsc), docs and ADRs updated, numbers labeled M/D/P.
   (similar job adjusted to today's copper), policy YAML with two rules, inbox page.
 Done when: on the deployed Space, a pasted email becomes a run that streams its steps and
 lands in the inbox; approving fills the outbox; a forced forbidden import fails CI.
+
+**Status (2026-11-29): done.** Deployed at https://tbm99-quote-desk.hf.space (paid
+cpu-upgrade: free Docker Spaces now need PRO; sleeps after 1 h idle).
+- Decisions made in the step: `pandas-stubs` dropped (16 false errors on pandas code; mypy
+  checks our own code, pandas is untyped); `types-pyyaml` added; default provider `fake`
+  (the rules extractor, also Step 7's no-LLM baseline); the recipient comes from the
+  customer record when the draft is made; warnings (`flags`) are stored apart from policy
+  reasons; the margin used by rules is rounded to 4 decimals (a quote at exactly the 18%
+  target was tripping "below 18%"); the live stream accepts `after=-1` (live only);
+  the Space upload goes through `uvx --from huggingface_hub hf upload` (no new dependency).
+- UI: the first page was rejected by the owner as confusing. Redesigned from the v2-06
+  research (Ramp buckets and rationale, Linear triage, HAX "make clear why" and "convey
+  consequences", NN/g lists): Inbox with tabs by what needs doing, status banner saying
+  why, a decision bar that says what approving does, New request with samples and live
+  progress, Activity with the log integrity check, About.
+- Known limits: a crashed run that is retried repeats its steps (journal: Step 8); no
+  login, "acting as" stands in for roles; two EventSource connections per page.
+- Audit (one agent, read-only; every claim reproduced before acting). Never-again tests
+  in `tests/test_audit_step3.py`: 32 of its 40 fail on the pre-fix code.
+
+  | Finding | Verdict |
+  |---|---|
+  | B1 a draft could be approved twice (two outbox emails), or approved after a rejection | **fixed**: one decision per draft, version required, `UNIQUE(quote_id, draft_position)` on the outbox (migration 003), decision shown on the quote page |
+  | B2 "208/120" and "24x20x8" read as quantities | **fixed**: a number glued to `/ x - .` is never a quantity |
+  | B3 a run whose job failed for good stayed "running" | **fixed**: pricing errors end the run as failed; the worker ends the run when it gives up |
+  | R1 a missing or NaN fact, or a typo in the policy, silently disabled a forbid rule | **fixed**: facts must be present and finite or no decision is made; unknown fields/actions and duplicate rule ids refused at load; costs must be finite and > 0 |
+  | R3 an approval did not name the draft it approved | **fixed**: `draft_position` on the decision and the staged email |
+  | R4 warning phrases missed ("update our bank details", "disregard previous instructions") or fired wrongly ("unchanged") | **fixed**, with a labeled phrase list in the tests |
+  | R5 the same email twice made two runs | **fixed**: keyed on a hash of sender, subject and body |
+  | N1 rounding could still put a price under its target margin | **fixed**: price rounded up to the cent; property test over costs |
+  | N2 a policy test only restated the code | **fixed**: checked against the memo's rules written independently |
+  | N3 two processes could both apply a migration; a newer database was accepted | **fixed** |
+  | N4 no Docker build in CI; `config`/`deploy` outside the layer rules | **fixed** |
+  | N5 "Hi Al", "1,000 kVA", "three phase" misread | **fixed** |
+  | R2 deleting the last events or rewriting the whole chain is not detected; outbox rows have no body hash | **recorded for Step 8** (external checkpoints and the sender's facts check, as in ADR 5) |
+  | R6 the model's schema does not name the options; `</email>` in a body ends the marker | **recorded for Step 7** (per-family schemas, escaped delimiters) |
+  | N6 the "domain does not match" check cannot fire | **recorded for Step 7** (look-alike domains) |
+  | N7 a reconnect before the first live event can drop events; the stream reads the db synchronously | **recorded** (harmless today: pages reload state by API) |
+  | N8 anyone on the public Space can act as a senior | **accepted for the demo** (no login, stated on the About page) |
 
 ### Step 4. World v2 (day 2, ~12 h)
 Modules under `generate/world/` (`engine`, `market`, `supply`, `shop`, `scenario`),

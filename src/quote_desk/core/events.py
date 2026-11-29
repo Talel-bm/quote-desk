@@ -82,6 +82,7 @@ class QuoteDecided(BaseModel):
     quote_id: str
     decision: str  # "approved" | "rejected"
     reason: str = ""
+    draft_position: int  # the draft this decision is about
 
 
 class EmailStaged(BaseModel):
@@ -90,6 +91,7 @@ class EmailStaged(BaseModel):
     quote_id: str
     recipient: str
     approval_position: int
+    draft_position: int
 
 
 PAYLOADS: dict[str, type[BaseModel]] = {

@@ -7,6 +7,8 @@ transaction ending with a `step.finished` event, so the screen can show progress
 This module is the only place where intake, forge and workforce meet (ADR 2).
 """
 
+import hashlib
+import json
 import sqlite3
 import time
 from collections.abc import Callable
@@ -50,8 +52,19 @@ def next_number(conn: sqlite3.Connection) -> int:
 
 
 def submit_rfq(conn: sqlite3.Connection, sender: str, subject: str, body: str, clock: Clock) -> str:
-    """Record an incoming email and queue its processing; return the run id."""
+    """Record an incoming email and queue its processing; return the run id.
+
+    The same email submitted twice (same sender, subject and body) is not processed
+    twice: the existing run id is returned.
+    """
+    text = "|".join((sender, subject, body))
+    key = "email:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
     with transaction(conn):
+        existing = conn.execute(
+            "SELECT payload FROM jobs WHERE idempotency_key = ?", (key,)
+        ).fetchone()
+        if existing:
+            return str(json.loads(existing["payload"])["run_id"])
         n = next_number(conn)
         run_id = f"R-{n:04d}"
         append(
@@ -72,7 +85,7 @@ def submit_rfq(conn: sqlite3.Connection, sender: str, subject: str, body: str, c
                 )
             ],
         )
-        jobs.enqueue(conn, "rfq", {"run_id": run_id}, key=run_id)
+        jobs.enqueue(conn, "rfq", {"run_id": run_id}, key=key)
     return run_id
 
 
@@ -155,9 +168,14 @@ def process_rfq(conn: sqlite3.Connection, run_id: str, deps: Deps) -> str:
 
     t = time.perf_counter()
     today = clock.now().date()
-    priced: list[PricedLine] = [
-        price_line(line, deps.history, deps.prices, today.strftime("%Y-%m")) for line in lines
-    ]
+    try:
+        priced: list[PricedLine] = [
+            price_line(line, deps.history, deps.prices, today.strftime("%Y-%m")) for line in lines
+        ]
+    except ValueError as exc:  # e.g. no past jobs to compare with: an estimator must price it
+        step(conn, run_id, "price", False, str(exc)[:300], t, clock)
+        finish(conn, run_id, "failed", clock)
+        return "failed"
     step(conn, run_id, "price", True, priced[0].method, t, clock)
 
     t = time.perf_counter()

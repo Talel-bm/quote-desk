@@ -24,16 +24,43 @@ def migration_files() -> list[tuple[int, Path]]:
 
 def migrate(conn: sqlite3.Connection) -> int:
     """Apply migrations newer than the database's user_version; return the new version."""
-    current = conn.execute("PRAGMA user_version").fetchone()[0]
-    for number, path in migration_files():
-        if number > current:
-            conn.executescript(
-                "BEGIN;\n"
-                + path.read_text(encoding="utf-8")
-                + f"\nPRAGMA user_version = {number};\nCOMMIT;"
+    files = migration_files()
+    known = files[-1][0] if files else 0
+    for number, path in files:
+        # Take the write lock BEFORE reading the version, so two processes starting at
+        # once cannot both apply the same migration (audit N3).
+        conn.execute("BEGIN IMMEDIATE")
+        current = conn.execute("PRAGMA user_version").fetchone()[0]
+        if current > known:
+            conn.execute("ROLLBACK")
+            raise RuntimeError(
+                f"database is at migration {current}, newer than this code ({known})"
             )
-            current = number
-    return int(current)
+        if number <= current:
+            conn.execute("ROLLBACK")
+            continue
+        try:
+            for statement in split_sql(path.read_text(encoding="utf-8")):
+                conn.execute(statement)
+            conn.execute(f"PRAGMA user_version = {number}")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        conn.execute("COMMIT")
+    return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def split_sql(script: str) -> list[str]:
+    """Split a migration into statements (a trigger body's inner ';' stays with it)."""
+    statements, buffer = [], ""
+    for line in script.splitlines(keepends=True):
+        if line.strip().startswith("--") and not buffer:
+            continue
+        buffer += line
+        if sqlite3.complete_statement(buffer):
+            statements.append(buffer.strip())
+            buffer = ""
+    return [s for s in statements if s]
 
 
 def connect(path: Path | str) -> sqlite3.Connection:

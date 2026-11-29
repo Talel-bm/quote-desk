@@ -73,7 +73,8 @@ def test_flagged_quote_is_forbidden_over_http(api):
     process_all(db, deps)
     quote_id = client.get("/api/inbox").json()[0]["quote_id"]
     r = client.post(
-        f"/api/quotes/{quote_id}/decide", json={"decision": "approved", "role": "senior"}
+        f"/api/quotes/{quote_id}/decide",
+        json={"decision": "approved", "role": "senior", "expected_version": 3},
     )
     assert r.status_code == 403 and "warning" in r.json()["detail"]
 

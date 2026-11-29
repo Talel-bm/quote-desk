@@ -54,7 +54,7 @@ class DecisionIn(BaseModel):
     decision: Literal["approved", "rejected"]
     role: Literal["estimator", "senior"]  # who is acting (no login in the demo)
     reason: str = Field(default="", max_length=500)
-    expected_version: int | None = None
+    expected_version: int  # the version on screen: a stale screen cannot decide
 
 
 class SpaFiles(StaticFiles):
@@ -134,11 +134,13 @@ def create_app(
                 body.role,
                 deps.policy,
                 deps.clock,
-                reason=body.reason,
                 expected_version=body.expected_version,
+                reason=body.reason,
             )
         except inbox.NotAllowed as exc:
             raise HTTPException(403, str(exc)) from exc
+        except inbox.AlreadyDecided as exc:
+            raise HTTPException(409, str(exc)) from exc
         except ConcurrencyError as exc:
             raise HTTPException(409, "this quote changed since you opened it; reload") from exc
         except KeyError as exc:

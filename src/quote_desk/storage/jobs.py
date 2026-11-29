@@ -42,10 +42,15 @@ def complete(conn: sqlite3.Connection, job_id: int) -> None:
     conn.execute("UPDATE jobs SET status = 'done', error = NULL WHERE id = ?", (job_id,))
 
 
-def fail(conn: sqlite3.Connection, job_id: int, error: str) -> None:
-    """Record a failure: back to the queue unless it has used all its attempts."""
+def fail(conn: sqlite3.Connection, job_id: int, error: str) -> bool:
+    """Record a failure: back to the queue unless it has used all its attempts.
+
+    Returns True if the job has now failed for good.
+    """
     conn.execute(
         "UPDATE jobs SET error = ?,"
         " status = CASE WHEN attempts >= ? THEN 'failed' ELSE 'queued' END WHERE id = ?",
         (error, MAX_ATTEMPTS, job_id),
     )
+    row = conn.execute("SELECT status FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    return bool(row["status"] == "failed")

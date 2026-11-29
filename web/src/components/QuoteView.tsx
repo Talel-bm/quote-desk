@@ -25,7 +25,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function StatusBanner({ quote }: { quote: Quote }) {
   const policy = quote.policy
   if (!policy) return null
-  const info = BUCKET_INFO[policy.bucket]
+  const info = BUCKET_INFO[quote.decision ?? policy.bucket]
   const why = [...policy.flags, ...policy.reasons]
   return (
     <div className={cn('rounded-lg border p-3', TONE[info.tone])}>
@@ -50,7 +50,7 @@ function DecisionBar({ quote, onDecided }: { quote: Quote; onDecided: () => void
   const [role, setRole] = useState<'estimator' | 'senior'>('estimator')
   const [error, setError] = useState('')
   const bucket = quote.policy?.bucket
-  if (bucket !== 'ready' && bucket !== 'needs_senior') return null
+  if (quote.decision || (bucket !== 'ready' && bucket !== 'needs_senior')) return null
   const blocked = bucket === 'needs_senior' && role === 'estimator'
   const act = async (decision: 'approved' | 'rejected') => {
     setError('')

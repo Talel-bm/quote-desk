@@ -48,6 +48,6 @@ class PricedLine(BaseModel):
     family: str
     quantity: int
     config: dict[str, Any]
-    unit_cost: float
+    unit_cost: float = Field(gt=0, allow_inf_nan=False)
     method: str  # e.g. "baseline: similar job x copper"
     similar: list[SimilarJob] = []
