@@ -39,8 +39,11 @@ OVERRUN_RANGE = (1.5, 2.0)  # a major problem multiplies the whole cost
 # Purchased parts sold by the unit: part number -> standard cost (US$).
 HARDWARE_KITS = {"HW-S": 45.0, "HW-M": 90.0, "HW-L": 180.0, "HW-XL": 340.0}
 STD_COST = dict(HARDWARE_KITS)
+for _family in families.FAMILIES.values():  # each family's parts bought by the piece
+    STD_COST |= getattr(_family, "PIECE_COST", {})
 # Components priced off a metal index ($/kg); sheet steel follows electrical steel.
-METAL_OF = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel"}
+METAL_OF = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel",
+            "BUS-CU": "copper", "BUS-AL": "aluminum"}  # fmt: skip
 
 
 # --- Bill of materials and routing: one module per family -----------------------
@@ -132,7 +135,8 @@ def draw_effort(cfg: dict, rng: np.random.Generator, customer_factor: float = 1.
     rarely built options), occasional rework, and rare major overruns (which also scrap
     material).
     """
-    sigma = LABOR_NOISE + UNUSUAL_OPTION_NOISE * unusual_options(cfg)
+    extra = getattr(families.module(cfg), "EXTRA_LABOR_SIGMA", 0.0)  # engineered families
+    sigma = LABOR_NOISE + UNUSUAL_OPTION_NOISE * unusual_options(cfg) + extra
     hours_factor = customer_factor * rng.lognormal(0, sigma)
     rework = bool(rng.random() < REWORK_RATE)
     if rework:

@@ -17,10 +17,11 @@ from quote_desk import config
 from quote_desk.generate import commodity, synth_erp
 from quote_desk.generate import cost_model as cm
 
-NUMERIC = ["kva", "primary_v", "phase", "k_factor", "gauge", "quantity"]
+NUMERIC = ["kva", "primary_v", "phase", "k_factor", "gauge", "amps", "circuits", "quantity"]
 CATEGORICAL = [
     "product_family", "secondary_v", "winding", "enclosure", "efficiency",
-    "size", "finish", "nema_rating", "customer_id", "segment",
+    "size", "finish", "nema_rating", "voltage", "main_device", "bus_material", "mounting",
+    "customer_id", "segment",
 ]  # fmt: skip
 METALS = commodity.METALS
 TEST_START = pd.Timestamp("2025-11-01")  # year 3 of the history
@@ -111,7 +112,7 @@ def evaluate(tables: dict[str, pd.DataFrame], prices: pd.DataFrame, seed: int) -
     }
 
 
-def check(seed: int = config.SEED, n_jobs: int = 3000) -> dict:
+def check(seed: int = config.SEED, n_jobs: int = synth_erp.N_JOBS) -> dict:
     """Build the clean ERP and print the eval."""
     tables = synth_erp.build_erp(seed, n_jobs, messy=False)
     result = evaluate(tables, commodity.load_prices(seed), seed)

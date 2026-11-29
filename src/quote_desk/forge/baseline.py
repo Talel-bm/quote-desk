@@ -51,8 +51,8 @@ def distance(request: dict[str, Any], job: pd.Series) -> float:
     for option, wanted in request.items():
         if wanted is None or option not in job.index or pd.isna(job[option]):
             continue
-        if option == "kva":
-            d += SIZE_WEIGHT * abs(math.log(float(wanted)) - math.log(float(job["kva"])))
+        if option in ("kva", "amps"):  # ratings compare on a log scale
+            d += SIZE_WEIGHT * abs(math.log(float(wanted)) - math.log(float(job[option])))
         elif option == "size":
             gap = math.log(box_volume(wanted)) - math.log(box_volume(job["size"]))
             d += SIZE_WEIGHT * abs(gap)
@@ -65,6 +65,8 @@ def adjusted_cost(job: pd.Series, prices: pd.DataFrame, today: str) -> float:
     """A past job's unit cost moved to today's metal price (unchanged if no metal index)."""
     cost = float(job["actual_unit_cost"])
     metal = job.get("winding")
+    if metal not in ("copper", "aluminum"):
+        metal = job.get("bus_material")  # a panelboard's bus
     if metal not in ("copper", "aluminum"):
         return cost
     then = price_on(prices, metal, str(job["quote_date"])[:7])

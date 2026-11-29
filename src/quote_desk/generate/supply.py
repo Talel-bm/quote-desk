@@ -27,7 +27,11 @@ COMPONENT_SUPPLY = {
     "ESTEEL": ("Electrical Steel", 3, 35),  # grain-oriented steel: the long pole
     "SHEET": ("Steel Service", 2, 10),
     "HW": ("Industrial Supply", 2, 7),  # one supplier group serves every hardware kit
+    "BUS": ("Bus Bar", 2, 14),  # copper and aluminum bus for panelboards
+    "BRK": ("Electrical Distribution", 2, 28),  # every breaker: long leads, slippy
 }
+# Breaker distributors are less reliable than the metal mills (SPEC 1.2: "supplier slips").
+ON_TIME_BY_GROUP = {"BRK": (0.74, 0.86)}
 PREFERRED_SHARE = 0.6  # the first supplier of a component gets 60% of the orders
 
 ON_TIME_RANGE = (0.82, 0.95)  # hidden on-time rate per supplier
@@ -75,7 +79,7 @@ def make_suppliers(rng: np.random.Generator, fake: Faker) -> list[Supplier]:
                     component=component,
                     # Each supplier quotes its own lead time around the standard one.
                     lead_days=int(lead + rng.integers(-3, 4)),
-                    on_time=float(rng.uniform(*ON_TIME_RANGE)),
+                    on_time=float(rng.uniform(*ON_TIME_BY_GROUP.get(component, ON_TIME_RANGE))),
                     slip_mean=float(rng.uniform(*SLIP_MEAN_DAYS)),
                     announce=float(rng.uniform(*ANNOUNCE_RANGE)),
                     price_bias=float(rng.lognormal(0, PRICE_BIAS_SIGMA)),
@@ -85,8 +89,10 @@ def make_suppliers(rng: np.random.Generator, fake: Faker) -> list[Supplier]:
 
 
 def supply_group(part_number: str) -> str:
-    """The supplier group of a component: hardware kits all share the "HW" group."""
-    return "HW" if part_number.startswith("HW-") else part_number
+    """The supplier group of a component: hardware kits, bus bars and breakers each share
+    one group ("HW", "BUS", "BRK"); raw materials are their own group."""
+    prefix = part_number.split("-")[0]
+    return prefix if prefix in ("HW", "BUS", "BRK") else part_number
 
 
 def suppliers_table(suppliers: list[Supplier]) -> pd.DataFrame:

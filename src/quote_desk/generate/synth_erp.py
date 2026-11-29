@@ -21,9 +21,10 @@ from quote_desk.generate import cost_model as cm
 HISTORY_START = pd.Timestamp("2023-11-01")
 HISTORY_END = pd.Timestamp("2026-10-31")
 TODAY = pd.Timestamp("2026-11-20")
+N_JOBS = 3600  # quotes in the North history (Step 4c: +600 so panelboards add ~20%)
 
 # --- Product options ---------------------------------------------------------
-FAMILY_TARGETS = {"transformer": 300, "enclosure": 100}  # catalog size per family
+FAMILY_TARGETS = {"transformer": 300, "enclosure": 100, "panelboard": 150}  # catalog sizes
 TRANSFORMER_FIELDS = families.transformer.FIELDS
 ENCLOSURE_FIELDS = families.enclosure.FIELDS
 
@@ -35,6 +36,9 @@ SEGMENT_SHARE = [0.35, 0.25, 0.25, 0.15]
 # estimators never see. The estimator habits (ADR 0015) were not changed to get there.
 SEGMENT_MARGIN = {"contractor": 0.40, "distributor": 0.30, "OEM": 0.34, "utility": 0.32}
 SEGMENT_TRANSFORMER_SHARE = {"contractor": 0.7, "distributor": 0.6, "OEM": 0.3, "utility": 0.95}
+# Panelboards are first chosen with this share; the rest split transformer / enclosure as
+# before. ~20% of quotes overall at the segment mix (contractors buy the most).
+SEGMENT_PANELBOARD_SHARE = {"contractor": 0.30, "distributor": 0.25, "OEM": 0.10, "utility": 0.05}
 
 ROUTINE_NOTES = [
     "rush - customer needs by month end",
@@ -87,6 +91,7 @@ def make_customers(rng: np.random.Generator, fake: Faker, n: int = 60) -> pd.Dat
                 # Hidden helpers for job generation, dropped before saving.
                 "_volume": rng.lognormal(0, 1),
                 "_p_transformer": SEGMENT_TRANSFORMER_SHARE[segment],
+                "_p_panelboard": SEGMENT_PANELBOARD_SHARE[segment],
                 # Some customers always need extra work (special labels, witnessed
                 # tests, paperwork). Nobody records it; it only shows in their costs.
                 "_labor_factor": rng.lognormal(0, 0.10),
@@ -125,14 +130,33 @@ def make_catalog(rng: np.random.Generator, targets: dict | None = None) -> pd.Da
     return pd.DataFrame(rows)
 
 
-def make_components() -> pd.DataFrame:
-    """Purchased raw materials and hardware kits."""
-    rows = [
-        ("CU-COND", "Copper magnet wire", "kg", None),
-        ("AL-COND", "Aluminum magnet strip", "kg", None),
-        ("ESTEEL", "Electrical steel, grain oriented", "kg", None),
-        ("SHEET", "Sheet steel, cold rolled", "kg", None),
-    ] + [(kit, f"Hardware kit {kit[3:]}", "ea", cost) for kit, cost in cm.HARDWARE_KITS.items()]
+METAL_COMPONENTS = [
+    ("CU-COND", "Copper magnet wire"),
+    ("AL-COND", "Aluminum magnet strip"),
+    ("ESTEEL", "Electrical steel, grain oriented"),
+    ("SHEET", "Sheet steel, cold rolled"),
+    ("BUS-CU", "Copper bus bar"),
+    ("BUS-AL", "Aluminum bus bar"),
+]
+
+
+def component_name(part: str) -> str:
+    """How the item master describes a part bought by the piece."""
+    if part.startswith("HW-"):
+        return f"Hardware kit {part[3:]}"
+    if part.startswith("BRK-M"):
+        return f"Main breaker {part[5:]}A"
+    if part.startswith("BRK-B"):
+        return f"Branch breaker {part[5:]}V class"
+    return part
+
+
+def make_components(catalog: pd.DataFrame) -> pd.DataFrame:
+    """Purchased raw materials and parts: exactly what the catalog's BOMs use, metals first."""
+    used = {part for _, item in catalog.iterrows() for part, _, _ in cm.bom(item_config(item))}
+    rows = [(pn, desc, "kg", None) for pn, desc in METAL_COMPONENTS if pn in used] + [
+        (pn, component_name(pn), "ea", cost) for pn, cost in cm.STD_COST.items() if pn in used
+    ]
     return pd.DataFrame(
         [
             {
@@ -199,6 +223,8 @@ def pick_quantity(rng: np.random.Generator, family: str) -> int:
         return int(rng.choice([1, 2, 3, 4, 5, 6, 8, 10, 12, 20], p=[
             0.35, 0.18, 0.12, 0.08, 0.08, 0.05, 0.05, 0.04, 0.03, 0.02,
         ]))  # fmt: skip
+    if family == "panelboard":
+        return int(rng.choice([1, 2, 3, 4, 6, 8, 12], p=[0.30, 0.20, 0.15, 0.12, 0.10, 0.08, 0.05]))
     return int(rng.choice([1, 2, 5, 10, 20, 25, 50], p=[0.2, 0.2, 0.2, 0.15, 0.1, 0.1, 0.05]))
 
 
@@ -273,7 +299,7 @@ def years_since_start(date) -> float:
 ORDER_LAG_DAYS = (3, 15)  # a won quote becomes an order 3-14 days later
 # The planners' standard promise to the customer, whatever the backlog (what a lead-time
 # model will have to beat in Step 6b).
-PROMISED_LEAD_DAYS = {"transformer": 56, "enclosure": 28}
+PROMISED_LEAD_DAYS = {"transformer": 56, "enclosure": 28, "panelboard": 42}
 
 
 @dataclass
@@ -392,6 +418,53 @@ def finish_order(rng, order: Order, row: dict, world: World) -> None:
         row["notes"] = "rework after failed test - retested OK"
 
 
+def pick_family(rng: np.random.Generator, customer: pd.Series) -> str:
+    """Panelboard first (its segment share), else transformer or enclosure as before."""
+    if rng.random() < customer["_p_panelboard"]:
+        return "panelboard"
+    return "transformer" if rng.random() < customer["_p_transformer"] else "enclosure"
+
+
+def draw_quote_stream(rng, customers, catalog, n_jobs: int) -> list[tuple]:
+    """Who asks for what, how many, in quote order: (customer row, item row, quantity).
+
+    Drawn before any pricing so the shop can be sized on this world's demand.
+    """
+    by_family = {fam: catalog[catalog["product_family"] == fam] for fam in families.NORTH}
+    weights = {fam: popularity(len(items), rng) for fam, items in by_family.items()}
+    cust_weights = (customers["_volume"] / customers["_volume"].sum()).to_numpy()
+    stream = []
+    for _ in range(n_jobs):
+        cust = customers.iloc[rng.choice(len(customers), p=cust_weights)]
+        family = pick_family(rng, cust)
+        item = by_family[family].iloc[rng.choice(len(by_family[family]), p=weights[family])]
+        stream.append((cust, item, pick_quantity(rng, family)))
+    return stream
+
+
+SIZING_HIT_RATE = 0.5  # the plant expects to win about half of what it quotes
+SIZING_LOAD = 0.88  # and staffs so the expected work fills 88% of regular hours
+HISTORY_WEEKS = (HISTORY_END - HISTORY_START).days / 7
+
+
+def size_capacity(stream: list[tuple], catalog: pd.DataFrame) -> dict[str, float]:
+    """Regular weekly hours per work center, sized on this world's quoted demand.
+
+    Standard routing hours (after the learning curve) of every quote x the expected hit
+    rate, spread over the history's weeks, divided by the target load; rounded to 5 h.
+    Sizing on each world's own demand keeps every seed's shop realistically busy
+    (audit 4b R1: hours fixed on seed 42 overloaded seed 2026 most weeks).
+    """
+    demand = dict.fromkeys(shop.WORK_CENTERS, 0.0)
+    for _, item, qty in stream:
+        for op, labor, _ in cm.routing(item_config(item)):
+            demand[shop.OPERATION_WC[op]] += labor * qty * qty**cm.LEARNING_EXPONENT
+    return {
+        wc: max(5.0, 5 * round(hours * SIZING_HIT_RATE / HISTORY_WEEKS / SIZING_LOAD / 5))
+        for wc, hours in demand.items()
+    }
+
+
 def make_jobs(
     rng, customers, catalog, prices, suppliers, estimator_biases, n_jobs: int
 ) -> tuple[pd.DataFrame, World]:
@@ -406,24 +479,16 @@ def make_jobs(
         HISTORY_START + pd.to_timedelta(rng.integers(0, span_days + 1, n_jobs), "D")
     )
 
-    by_family = {
-        fam: catalog[catalog["product_family"] == fam] for fam in ["transformer", "enclosure"]
-    }
-    weights = {fam: popularity(len(items), rng) for fam, items in by_family.items()}
-    cust_weights = (customers["_volume"] / customers["_volume"].sum()).to_numpy()
-
+    stream = draw_quote_stream(rng, customers, catalog, n_jobs)
     last_estimate: dict[str, float] = {}  # part number -> last estimated unit cost
-    world = World(suppliers=suppliers, prices=prices)
+    capacity = size_capacity(stream, catalog)
+    world = World(suppliers=suppliers, prices=prices, floor=shop.Shop(capacity=capacity))
     factor_of = dict(zip(customers["customer_id"], customers["_labor_factor"], strict=True))
 
     rows = []
-    for i, quote_date in enumerate(quote_dates):
+    for i, (quote_date, (cust, item, qty)) in enumerate(zip(quote_dates, stream, strict=True)):
         world.release(rng, quote_date)
-        cust = customers.iloc[rng.choice(len(customers), p=cust_weights)]
-        family = "transformer" if rng.random() < cust["_p_transformer"] else "enclosure"
-        item = by_family[family].iloc[rng.choice(len(by_family[family]), p=weights[family])]
         cfg = item_config(item)
-        qty = pick_quantity(rng, family)
 
         prices_now = commodity.prices_on(prices, quote_date)
         years = years_since_start(quote_date)
@@ -754,7 +819,7 @@ def add_mess(tables: dict[str, pd.DataFrame], rng) -> dict[str, pd.DataFrame]:
 
 # --- Assemble and save --------------------------------------------------------
 def build_world(
-    seed: int = config.SEED, n_jobs: int = 3000, messy: bool = True
+    seed: int = config.SEED, n_jobs: int = N_JOBS, messy: bool = True
 ) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
     """Build every ERP table and the truth tables in memory. Same seed -> identical tables.
 
@@ -768,7 +833,7 @@ def build_world(
     prices = commodity.load_prices(seed)
     customers = make_customers(rng, fake)
     catalog = make_catalog(rng)
-    components = make_components()
+    components = make_components(catalog)
     suppliers = supply.make_suppliers(rng, fake)
     # The estimators are the same four people whatever else the world adds: their
     # personal biases get their own random stream (a new world feature drawing from the
@@ -777,7 +842,9 @@ def build_world(
     jobs, world = make_jobs(rng, customers, catalog, prices, suppliers, biases, n_jobs)
 
     tables = {
-        "customers": customers.drop(columns=["_volume", "_p_transformer", "_labor_factor"]),
+        "customers": customers.drop(
+            columns=["_volume", "_p_transformer", "_p_panelboard", "_labor_factor"]
+        ),
         "items": pd.concat([catalog, components], ignore_index=True),
         "boms": make_boms(catalog),
         "routings": make_routings(catalog),
@@ -788,7 +855,7 @@ def build_world(
         "suppliers": supply.suppliers_table(suppliers),
         "supplier_items": supply.supplier_items_table(suppliers, components),
         "purchase_orders": purchase_orders_table(world),
-        "work_centers": shop.work_centers_table(),
+        "work_centers": shop.work_centers_table(world.floor.capacity),
     }
     truth = truth_tables(world, jobs, customers)
     truth["meta"] = pd.DataFrame({"seed": [seed], "n_jobs": [n_jobs]})
@@ -798,7 +865,7 @@ def build_world(
 
 
 def build_erp(
-    seed: int = config.SEED, n_jobs: int = 3000, messy: bool = True
+    seed: int = config.SEED, n_jobs: int = N_JOBS, messy: bool = True
 ) -> dict[str, pd.DataFrame]:
     """Only the ERP tables of `build_world` (what a customer would hand over)."""
     return build_world(seed, n_jobs, messy)[0]
@@ -814,7 +881,7 @@ def write_erp(tables: dict[str, pd.DataFrame], path: Path) -> Path:
     return path
 
 
-def generate(seed: int = config.SEED, n_jobs: int = 3000) -> Path:
+def generate(seed: int = config.SEED, n_jobs: int = N_JOBS) -> Path:
     """Build the ERP (erp.sqlite) and its truth (truth/north.sqlite, evals only)."""
     tables, truth = build_world(seed, n_jobs)
     path = write_erp(tables, config.ERP_DB)

@@ -25,7 +25,8 @@ OUTLIER_Z = 3.5
 BOOTSTRAP = 2000
 MISMATCH_PENALTY = 0.5
 OPTIONS = ["primary_v", "secondary_v", "phase", "winding", "k_factor", "enclosure",
-           "efficiency", "size", "gauge", "finish", "nema_rating"]  # fmt: skip
+           "efficiency", "size", "gauge", "finish", "nema_rating", "voltage", "circuits",
+           "main_device", "bus_material", "mounting"]  # fmt: skip
 
 
 def wape(pred: np.ndarray, actual: np.ndarray, qty: np.ndarray) -> float:
@@ -64,6 +65,8 @@ def similar_job_metal(train: pd.DataFrame, test: pd.DataFrame, plan: Planning) -
         d = np.zeros(len(pool))
         if row["product_family"] == "transformer":
             d += np.abs(np.log(pool["kva"].astype(float)) - math.log(float(row["kva"])))
+        elif row["product_family"] == "panelboard":
+            d += np.abs(np.log(pool["amps"].astype(float)) - math.log(float(row["amps"])))
         for opt in OPTIONS:
             if pd.notna(row.get(opt)):
                 d += MISMATCH_PENALTY * (pool[opt].astype("string") != str(row[opt])).to_numpy()

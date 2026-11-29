@@ -24,6 +24,7 @@ CONFIG_COLUMNS = [
     "product_family",
     "kva", "primary_v", "secondary_v", "phase", "winding", "k_factor", "enclosure", "efficiency",
     "size", "gauge", "finish", "nema_rating",
+    "amps", "voltage", "circuits", "main_device", "bus_material", "mounting",
 ]  # fmt: skip
 
 CONTRACT = Contract(
@@ -65,6 +66,12 @@ CONTRACT = Contract(
                 "gauge": "int",
                 "finish": "category",
                 "nema_rating": "category",
+                "amps": "int",
+                "voltage": "category",
+                "circuits": "int",
+                "main_device": "category",
+                "bus_material": "category",
+                "mounting": "category",
                 "uom": "category",
                 "std_cost": "float",
             },  # fmt: skip
@@ -268,6 +275,7 @@ CONTRACT = Contract(
                     ["part_number"],
                     ["product_family", "kva", "winding"],
                     ["product_family", "size", "gauge"],
+                    ["product_family", "amps", "bus_material"],
                     ["product_family"],
                 ],
             ),

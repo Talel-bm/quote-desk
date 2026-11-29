@@ -2,7 +2,7 @@
 
 Each family is a Pydantic model of its configuration, so a request with an impossible
 option (a 7 kVA transformer, a "NEMA 9" enclosure) fails validation instead of being
-priced. More families are added in Step 4; the registry `FAMILIES` is what the rest
+priced. Five families since Step 4c (SPEC 1.2); the registry `FAMILIES` is what the rest
 of the code uses.
 """
 
@@ -58,9 +58,58 @@ class EnclosureConfig(BaseModel):
         return "x".join(f"{float(d):g}" for d in dims)
 
 
+class PanelboardConfig(BaseModel):
+    """A lighting or power panelboard (North plant, configure-to-order)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amps: Literal[100, 125, 225, 400, 600, 800] | None = Field(
+        default=None, description="main bus rating in amps"
+    )
+    voltage: Literal["120/240", "208Y/120", "480Y/277", "600Y/347"] | None = None
+    phase: Literal[1, 3] | None = None
+    circuits: Literal[18, 24, 30, 42, 54, 66, 84] | None = None
+    main_device: Literal["main breaker", "main lugs"] | None = None
+    bus_material: Literal["copper", "aluminum"] | None = None
+    mounting: Literal["surface", "flush"] | None = None
+
+
+class SwitchboardConfig(BaseModel):
+    """A distribution switchboard (Québec plant)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sb_amps: Literal[800, 1200, 1600, 2000, 2500, 3000, 4000] | None = Field(
+        default=None, description="main bus rating in amps"
+    )
+    sections: int | None = Field(default=None, ge=1, le=6, description="vertical sections")
+    bus_material: Literal["copper", "aluminum"] | None = None
+    sb_main: Literal["main breaker", "main switch", "main lugs"] | None = None
+    metering: Literal["none", "utility", "digital"] | None = None
+    kaic: Literal[42, 65, 100] | None = Field(default=None, description="short-circuit kA")
+
+
+class ControlPanelConfig(BaseModel):
+    """An industrial control panel built to UL/CSA 508A (Québec plant, engineered)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    io_points: Literal[16, 32, 64, 128, 256] | None = Field(
+        default=None, description="PLC input/output points"
+    )
+    plc_size: Literal["micro", "compact", "modular"] | None = None
+    starters: int | None = Field(default=None, ge=0, le=12, description="motor starters")
+    drives: int | None = Field(default=None, ge=0, le=6, description="variable-speed drives")
+    hmi: Literal["none", "7 in", "15 in"] | None = None
+    panel_nema: Literal["NEMA 12", "NEMA 4X"] | None = None
+
+
 FAMILIES: dict[str, type[BaseModel]] = {
     "transformer": TransformerConfig,
     "enclosure": EnclosureConfig,
+    "panelboard": PanelboardConfig,
+    "switchboard": SwitchboardConfig,
+    "control_panel": ControlPanelConfig,
 }
 
 

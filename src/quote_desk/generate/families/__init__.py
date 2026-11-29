@@ -7,9 +7,20 @@ generator only goes through `module(cfg)`.
 
 from types import ModuleType
 
-from quote_desk.generate.families import enclosure, transformer
+from quote_desk.generate.families import (
+    control_panel,
+    enclosure,
+    panelboard,
+    switchboard,
+    transformer,
+)
 
-FAMILIES: dict[str, ModuleType] = {m.FAMILY: m for m in (transformer, enclosure)}
+# Order matters: the catalog samples families in this order (new ones go last).
+FAMILIES: dict[str, ModuleType] = {
+    m.FAMILY: m for m in (transformer, enclosure, panelboard, switchboard, control_panel)
+}
+NORTH = ("transformer", "enclosure", "panelboard")  # built in the North plant
+QUEBEC = ("switchboard", "control_panel")  # built in the Québec plant (SPEC 1.1)
 
 
 def module(cfg: dict) -> ModuleType:
