@@ -125,6 +125,7 @@ def draft(
         "lines": lines,
         "total": total,
         "range_width": range_width(priced),
+        "valid_until": valid_until.isoformat(),
         "reply": reply_text(customer, lines, valid_until, intro),
     }
     context = {

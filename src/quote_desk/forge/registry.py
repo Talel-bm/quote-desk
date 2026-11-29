@@ -36,6 +36,7 @@ def load_planning() -> Planning:
 
 
 def git_sha() -> str:
+    """The code's commit: from git, else from the VERSION file the Space upload writes."""
     try:
         return subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
@@ -45,7 +46,8 @@ def git_sha() -> str:
             check=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        return "nogit"
+        version = config.ROOT / "VERSION"
+        return version.read_text(encoding="utf-8").strip() if version.exists() else "nogit"
 
 
 def training_rows(history: pd.DataFrame, plan: Planning, as_of: str) -> tuple[pd.DataFrame, float]:

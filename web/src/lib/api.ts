@@ -57,3 +57,12 @@ export const simulatePolicy = (ruleId: string, value: number) =>
   call<Simulation>('/api/policy/simulate', { method: 'POST', body: JSON.stringify({ rule_id: ruleId, value }) })
 export const getSources = () => call<Onboarding>('/api/sources')
 export const getIntakeEval = () => call<IntakeEval>('/api/intake-eval')
+export const getClock = () =>
+  call<{ business_date: string; followups: { drafted: number; sent: number; rejected: number } }>('/api/clock')
+export const advanceClock = (days: number) =>
+  call<{ business_date: string; actions: { kind: string; quote_id: string; reason: string }[] }>('/api/clock/advance', {
+    method: 'POST',
+    body: JSON.stringify({ days }),
+  })
+export const decideFollowup = (id: string, decision: 'approved' | 'rejected', role: 'estimator' | 'senior') =>
+  call<{ position: number }>('/api/quotes/' + id + '/followup', { method: 'POST', body: JSON.stringify({ decision, role }) })

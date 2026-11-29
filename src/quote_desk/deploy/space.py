@@ -88,7 +88,7 @@ def clean_tree(root: Path) -> str:
     ).stdout.strip()
 
 
-def stage(root: Path, dest: Path) -> list[str]:
+def stage(root: Path, dest: Path, commit: str = "uncommitted") -> list[str]:
     """Copy exactly what would be uploaded (and the Space README) into a new folder."""
     dest.mkdir(parents=True)
     files = files_to_upload(root)
@@ -97,7 +97,8 @@ def stage(root: Path, dest: Path) -> list[str]:
         shutil.copyfile(root / name, dest / name)
     readme = space_readme((root / "README.md").read_text(encoding="utf-8"))
     (dest / "README.md").write_bytes(readme.encode("utf-8"))
-    return [*files, "README.md"]
+    (dest / "VERSION").write_text(commit, encoding="utf-8")  # no git inside the image
+    return [*files, "README.md", "VERSION"]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -106,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--allow-dirty", action="store_true", help="skip the git check")
     args = parser.parse_args(argv)
     commit = "uncommitted" if args.allow_dirty else clean_tree(config.ROOT)
-    files = stage(config.ROOT, args.stage)
+    files = stage(config.ROOT, args.stage, commit)
     size = sum((args.stage / f).stat().st_size for f in files)
     print(f"staged {len(files)} files ({size / 1e6:.1f} MB) from {commit} into {args.stage}")
 

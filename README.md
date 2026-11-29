@@ -21,7 +21,10 @@ data is synthetic; copper and aluminum prices are real (World Bank Pink Sheet).
    index-linked ones are left alone, quotes copper does not touch are never blamed on it,
    and only firm quotes whose margin the move pushes under the 18% floor get a revision,
    with its before and after. Rerunning drafts no duplicates.
-6. **Policy** → try a margin floor of 25% on past drafts and see which quotes would
+6. **Activity → "A week passes"**: the follow-up agent works on its own. The quote you
+   approved has had no reply for 7 days, so a follow-up is drafted into the inbox's
+   Follow-ups tab for a person to approve; a month later, unanswered quotes expire.
+7. **Policy** → try a margin floor of 25% on past drafts and see which quotes would
    change bucket. **Evidence** → how the cost model was tested.
 
 ## Results (Measured, synthetic dev world, model `cost-2026-11-20`; see the Evidence page)
@@ -54,7 +57,7 @@ Three layers in one application, with the layer rules checked on every commit
 - **Forge:** should-cost from ERP planning data, then LightGBM on actual ÷ should-cost
   with conformal calibration for the range; requests outside what it knows go to an
   estimator.
-- **Workforce:** agents draft and reprice; a permit/forbid authority policy citing a
+- **Workforce:** agents draft, reprice, and follow up on their own as days pass; a permit/forbid authority policy citing a
   pricing memo decides who may approve; one append-only, hash-chained event log.
 
 Design: [SPEC.md](SPEC.md), [docs/architecture.md](docs/architecture.md), and the decision

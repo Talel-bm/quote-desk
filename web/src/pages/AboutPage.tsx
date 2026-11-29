@@ -144,8 +144,8 @@ export function AboutPage() {
           next steps deepen them one at a time.
         </p>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
-          <li><span className="font-medium">Built:</span> synthetic company data with deliberate mess; the Foundation cleaning engine and quality report; the event log, job queue and live updates; request reading with Claude Haiku 5.5, measured against a rules baseline on held-out emails; the cost model with a calibrated range and its backtest; the authority policy, inbox and outbox.</li>
-          <li><span className="font-medium">Next:</span> local and hosted language models compared on a held-out set of emails; repricing open quotes when copper moves; agents that follow up over simulated days.</li>
+          <li><span className="font-medium">Built:</span> synthetic company data with deliberate mess; the Foundation cleaning engine and quality report; the event log, job queue and live updates; request reading with Claude Haiku 5.5, measured against a rules baseline on held-out emails; the cost model with a calibrated range and its backtest; the authority policy, inbox and outbox; repricing on a copper move; a follow-up agent on a simulated business clock.</li>
+          <li><span className="font-medium">Next:</span> customer replies and clarification loops over email threads, supplier-delay impact, local and hosted language models compared on a held-out set of emails; repricing open quotes when copper moves; agents that follow up over simulated days.</li>
           <li><span className="font-medium">Designed for later:</span> an acquired second plant on a different system, more product families and file formats, cross-plant matching of customers and parts.</li>
         </ul>
       </section>

@@ -30,7 +30,7 @@ OPS: dict[str, Callable[[Any, Any], bool]] = {
 # The facts rules may test, and the actions they may govern. A rule naming anything else
 # is refused when the policy loads (a typo must never silently disable a rule: audit R1).
 CONTEXT_FIELDS = ("margin", "total", "flag_count", "range_width")
-ACTIONS = ("quote.approve_send",)
+ACTIONS = ("quote.approve_send", "followup.approve_send")
 
 
 class Condition(BaseModel):

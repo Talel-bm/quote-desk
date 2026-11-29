@@ -568,6 +568,25 @@ generated slips; five hand-made mutants each caught.
   the rules model). Roadmap: event-bus agents, timers and follow-ups, crash fuzzing, supply
   impact, the 10-day replay, Merkle checkpoints.
 
+**Step 8b-lite status (2026-11-30): done** (the "coordinate over time" autonomy level).
+- A simulated business clock (`business_clock` table, migration 004; `SimClock` shared by
+  the API and the worker; `POST /api/clock/advance`, "A week passes" on the Activity page).
+- The follow-up agent (`workforce/followup.py`, pure): a quote sent 7+ days ago with no
+  follow-up gets one drafted (template text, no model); a quote past its validity date
+  that was not accepted expires. Memo 1.3 and rules R-FOLLOWUP-HUMAN / R-NO-AGENT-FOLLOWUP:
+  a person approves every follow-up before it reaches the outbox; agents never can.
+- Quote drafts carry `valid_until`; new events `clock.advanced`, `followup.drafted`,
+  `followup.decided`, `quote.expired`, with projections (inbox Follow-ups tab, expired
+  under Done); rebuild == live tested. Metric: follow-ups drafted / sent / not sent.
+- Not simulated yet: customer replies (so every sent quote is followed up, then expires).
+- Audit (one agent): a follow-up could still be sent after its quote expired, and an
+  expired quote could still be approved and emailed (fixed: expiry is final for a draft
+  and closes a pending follow-up; never-again tests); an expired quote could expire twice
+  (fixed); a follow-up decision moved an expired quote out of Done (fixed); two
+  overlapping advances could both draft a follow-up (fixed: facts read and actions
+  written in one transaction).
+- Also in this step: the Space shows the real commit id (VERSION file written at upload).
+
 ### Step 9. Operations app (day 7, ~11 h)
 Pages (built after ASCII options are approved by the owner, and looked at before commit):
 - **Inbox**: buckets Ready / Needs senior / Flagged / Waiting; keyboard j/k/a/e/r;

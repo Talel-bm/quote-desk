@@ -25,6 +25,13 @@ export const BUCKET_INFO: Record<Bucket, { label: string; tab: string; explain: 
   },
   approved: { label: 'Approved', tab: 'Done', explain: 'Approved. The reply is queued in the outbox.', tone: 'blue' },
   rejected: { label: 'Rejected', tab: 'Done', explain: 'Rejected. No reply will be sent.', tone: 'slate' },
+  followup: {
+    label: 'Follow-up to approve',
+    tab: 'Follow-ups',
+    explain: 'The quote was sent a week ago with no reply. The follow-up agent drafted a reminder; a person approves it before it goes out.',
+    tone: 'blue',
+  },
+  expired: { label: 'Expired', tab: 'Done', explain: 'Past its validity date: no longer offered at this price.', tone: 'slate' },
 }
 
 export const TONE: Record<string, string> = {

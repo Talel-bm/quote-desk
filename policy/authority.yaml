@@ -28,6 +28,20 @@ rules:
     reason: software agents never approve a send
     source: "1.1"
 
+  - id: R-FOLLOWUP-HUMAN
+    effect: permit
+    principal: {kind: human, roles_in: [estimator, senior]}
+    action: followup.approve_send
+    reason: estimators and seniors may approve sending a follow-up
+    source: "1.3"
+
+  - id: R-NO-AGENT-FOLLOWUP
+    effect: forbid
+    principal: {kind: agent}
+    action: followup.approve_send
+    reason: software agents draft follow-ups but never send them
+    source: "1.3"
+
   - id: R-LOW-MARGIN
     effect: forbid
     principal: {kind: human, roles_not_in: [senior]}

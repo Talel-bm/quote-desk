@@ -16,6 +16,7 @@ const TAB_LABEL: Record<Tab, string> = {
   ready: 'Ready to approve',
   needs_senior: 'Needs a senior',
   flagged: 'Flagged',
+  followup: 'Follow-ups',
   done: 'Done',
 }
 
@@ -37,7 +38,7 @@ function Row({ item, active, onOpen }: { item: InboxItem; active: boolean; onOpe
         <span className="truncate">{item.summary}</span>
         <span className="shrink-0">{item.created_at ? ago(item.created_at) : ''}</span>
       </div>
-      {item.bucket === 'approved' || item.bucket === 'rejected' ? (
+      {item.bucket === 'approved' || item.bucket === 'rejected' || item.bucket === 'expired' ? (
         <span className={cn('mt-1 inline-block rounded border px-1.5 text-xs', TONE[info.tone])}>{info.label}</span>
       ) : null}
     </button>
