@@ -15,7 +15,7 @@ import pandas as pd
 from faker import Faker
 
 from quote_desk import config
-from quote_desk.generate import commodity, shop, supply
+from quote_desk.generate import commodity, families, shop, supply
 from quote_desk.generate import cost_model as cm
 
 HISTORY_START = pd.Timestamp("2023-11-01")
@@ -23,21 +23,9 @@ HISTORY_END = pd.Timestamp("2026-10-31")
 TODAY = pd.Timestamp("2026-11-20")
 
 # --- Product options ---------------------------------------------------------
-KVA_3PH = [15, 30, 45, 75, 112.5, 150, 225, 300, 500, 750, 1000]
-KVA_1PH = [15, 25, 37.5, 50, 75, 100]
-SECONDARY_BY_PRIMARY = {
-    480: ["208/120"],
-    600: ["208/120", "480/277"],
-    4160: ["208/120", "480/277", "600/347"],
-}
-ENCLOSURE_SIZES = [
-    "16x12x6", "20x16x8", "24x20x8", "30x24x10",
-    "36x30x12", "48x36x12", "60x36x16", "72x36x18",
-]  # fmt: skip
-TRANSFORMER_FIELDS = [
-    "kva", "primary_v", "secondary_v", "phase", "winding", "k_factor", "enclosure", "efficiency",
-]  # fmt: skip
-ENCLOSURE_FIELDS = ["size", "gauge", "finish", "nema_rating"]
+FAMILY_TARGETS = {"transformer": 300, "enclosure": 100}  # catalog size per family
+TRANSFORMER_FIELDS = families.transformer.FIELDS
+ENCLOSURE_FIELDS = families.enclosure.FIELDS
 
 # --- Customers ----------------------------------------------------------------
 SEGMENTS = ["contractor", "distributor", "OEM", "utility"]
@@ -108,75 +96,24 @@ def make_customers(rng: np.random.Generator, fake: Faker, n: int = 60) -> pd.Dat
 
 
 # --- Catalog ------------------------------------------------------------------
-def sample_transformer(rng: np.random.Generator) -> dict:
-    """One random, valid transformer configuration."""
-    phase = int(rng.choice([3, 1], p=[0.8, 0.2]))
-    primary = int(rng.choice([480, 600, 4160], p=[0.5, 0.35, 0.15]))
-    return {
-        "product_family": "transformer",
-        "kva": float(rng.choice(KVA_3PH if phase == 3 else KVA_1PH)),
-        "primary_v": primary,
-        "secondary_v": str(rng.choice(SECONDARY_BY_PRIMARY[primary])),
-        "phase": phase,
-        "winding": str(rng.choice(["copper", "aluminum"], p=[0.45, 0.55])),
-        "k_factor": int(rng.choice([1, 4, 13], p=[0.7, 0.2, 0.1])),
-        "enclosure": str(rng.choice(["NEMA 1", "NEMA 3R"], p=[0.75, 0.25])),
-        "efficiency": str(rng.choice(["DOE 2016", "premium"], p=[0.7, 0.3])),
-    }
-
-
-def sample_enclosure(rng: np.random.Generator) -> dict:
-    """One random, valid enclosure configuration."""
-    return {
-        "product_family": "enclosure",
-        "size": str(rng.choice(ENCLOSURE_SIZES)),
-        "gauge": int(rng.choice([16, 14, 12], p=[0.3, 0.5, 0.2])),
-        "finish": str(rng.choice(["powder gray", "powder white", "galvanized"], p=[0.6, 0.2, 0.2])),
-        "nema_rating": str(
-            rng.choice(["NEMA 1", "NEMA 3R", "NEMA 4", "NEMA 12"], p=[0.4, 0.3, 0.15, 0.15])
-        ),
-    }
-
-
 def part_number(cfg: dict) -> str:
-    """Systematic part number, e.g. TX-75-3P-480-208120-CU-K1-N1-D."""
-    if cfg["product_family"] == "transformer":
-        return "-".join(
-            [
-                "TX",
-                f"{cfg['kva']:g}",
-                f"{cfg['phase']}P",
-                str(cfg["primary_v"]),
-                cfg["secondary_v"].replace("/", ""),
-                "CU" if cfg["winding"] == "copper" else "AL",
-                f"K{cfg['k_factor']}",
-                "N1" if cfg["enclosure"] == "NEMA 1" else "3R",
-                "D" if cfg["efficiency"] == "DOE 2016" else "P",
-            ]
-        )
-    nema = {"NEMA 1": "N1", "NEMA 3R": "3R", "NEMA 4": "N4", "NEMA 12": "N12"}[cfg["nema_rating"]]
-    finish = {"powder gray": "GR", "powder white": "WH", "galvanized": "GV"}[cfg["finish"]]
-    return f"EN-{cfg['size']}-{cfg['gauge']}G-{nema}-{finish}"
+    """Systematic part number from the family's rule, e.g. TX-75-3P-480-208120-CU-K1-N1-D."""
+    return families.module(cfg).part_number(cfg)
 
 
 def description(cfg: dict) -> str:
     """Human-readable item description, the way an ERP catalog shows it."""
-    if cfg["product_family"] == "transformer":
-        return (
-            f"XFMR {cfg['kva']:g}KVA {cfg['phase']}PH {cfg['primary_v']}-{cfg['secondary_v']} "
-            f"{'CU' if cfg['winding'] == 'copper' else 'AL'} K{cfg['k_factor']} "
-            f"{cfg['enclosure']} {cfg['efficiency'].upper()}"
-        )
-    return f"ENCL {cfg['size']} {cfg['gauge']}GA {cfg['nema_rating']} {cfg['finish'].upper()}"
+    return families.module(cfg).description(cfg)
 
 
-def make_catalog(rng: np.random.Generator, n_tx: int = 300, n_en: int = 100) -> pd.DataFrame:
-    """Finished-goods catalog: unique transformer and enclosure configurations."""
+def make_catalog(rng: np.random.Generator, targets: dict | None = None) -> pd.DataFrame:
+    """Finished-goods catalog: unique configurations per family, families in a fixed order
+    (adding a family at the end leaves the earlier families' items unchanged)."""
     configs: dict[str, dict] = {}
-    for sampler, target in [(sample_transformer, n_tx), (sample_enclosure, n_en)]:
+    for family, target in (targets or FAMILY_TARGETS).items():
         found = 0
         while found < target:
-            cfg = sampler(rng)
+            cfg = families.FAMILIES[family].sample(rng)
             pn = part_number(cfg)
             if pn not in configs:
                 configs[pn] = cfg
@@ -212,9 +149,8 @@ def make_components() -> pd.DataFrame:
 
 def item_config(item: pd.Series) -> dict:
     """Read a config dict back out of a catalog row."""
-    fields = TRANSFORMER_FIELDS if item["product_family"] == "transformer" else ENCLOSURE_FIELDS
     cfg = {"product_family": item["product_family"]}
-    for field in fields:
+    for field in families.FAMILIES[item["product_family"]].FIELDS:
         value = item[field]
         cfg[field] = value.item() if hasattr(value, "item") else value
     return cfg
@@ -225,14 +161,7 @@ def make_boms(catalog: pd.DataFrame) -> pd.DataFrame:
     """Material lines per finished item, all in kg (the mess step converts some to lb)."""
     rows = []
     for _, item in catalog.iterrows():
-        cfg = item_config(item)
-        m = cm.materials(cfg)
-        lines = []
-        if cfg["product_family"] == "transformer":
-            conductor = "CU-COND" if cfg["winding"] == "copper" else "AL-COND"
-            lines += [(conductor, m["conductor_kg"], "kg"), ("ESTEEL", m["core_kg"], "kg")]
-        lines += [("SHEET", m["sheet_kg"], "kg"), (cm.hardware_kit(cfg), 1, "ea")]
-        for n, (component, qty, uom) in enumerate(lines, start=1):
+        for n, (component, qty, uom) in enumerate(cm.bom(item_config(item)), start=1):
             rows.append(
                 {
                     "parent_part": item["part_number"],
@@ -365,15 +294,13 @@ class Order:
 
 
 def purchase_lines(cfg: dict, qty: int) -> list[tuple[str, float, str]]:
-    """What purchasing buys for one job: the BOM for `qty` units, scrap allowance included."""
-    m = cm.materials(cfg)
-    lines = []
-    if cfg["product_family"] == "transformer":
-        conductor = "CU-COND" if cfg["winding"] == "copper" else "AL-COND"
-        lines += [(conductor, m["conductor_kg"]), ("ESTEEL", m["core_kg"])]
-    lines.append(("SHEET", m["sheet_kg"]))
-    out = [(part, round(kg * qty * cm.SCRAP_FACTOR, 1), "kg") for part, kg in lines]
-    return out + [(cm.hardware_kit(cfg), float(qty), "ea")]
+    """What purchasing buys for one job: the BOM for `qty` units, scrap allowance on kg."""
+    return [
+        (part, round(per_unit * qty * cm.SCRAP_FACTOR, 1), uom)
+        if uom == "kg"
+        else (part, float(per_unit * qty), uom)
+        for part, per_unit, uom in cm.bom(cfg)
+    ]
 
 
 def shop_operations(cfg: dict, qty: int, effort: dict) -> list[tuple[str, float]]:
@@ -397,8 +324,7 @@ def first_work_week(ready: pd.Timestamp) -> int:
 def start_order(rng, world: "World", job_index, job_id, order_date, cfg, qty, customer_factor):
     """Buy every part from a supplier, then book the job in the shop when the parts are in."""
     lines = [
-        supply.place_order(rng, world.suppliers, part, q, uom, order_date, world.prices,
-                           cm.HARDWARE_KITS)
+        supply.place_order(rng, world.suppliers, part, q, uom, order_date, world.prices)
         for part, q, uom in purchase_lines(cfg, qty)
     ]  # fmt: skip
     ready = max(line["arrival"] for line in lines)
@@ -435,18 +361,9 @@ def ship_date_of(order: Order) -> pd.Timestamp:
     return friday + pd.Timedelta(days=shop.SHIP_DAYS_AFTER_FINISH)
 
 
-def paid_prices(order: Order, prices) -> tuple[dict, float | None]:
-    """The metal prices and the kit price this job's suppliers actually charged."""
-    paid = dict(commodity.prices_on(prices, order.order_date))
-    metal_key = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel",
-                 "SHEET": "sheet"}  # fmt: skip
-    kit_price = None
-    for line in order.lines:
-        if line["part_number"] in metal_key:
-            paid[metal_key[line["part_number"]]] = line["unit_price"]
-        else:
-            kit_price = line["unit_price"]
-    return paid, kit_price
+def paid_prices(order: Order) -> dict[str, float]:
+    """What this job's suppliers actually charged, per component."""
+    return {line["part_number"]: line["unit_price"] for line in order.lines}
 
 
 def finish_order(rng, order: Order, row: dict, world: World) -> None:
@@ -459,10 +376,12 @@ def finish_order(rng, order: Order, row: dict, world: World) -> None:
     ship = ship_date_of(order)
     if ship >= TODAY:  # still in the shop or waiting for parts: no cost yet (audit B2)
         return
-    paid, kit = paid_prices(order, world.prices)
+    index = commodity.prices_on(world.prices, order.order_date)
     overtime = world.floor.overtime_share(order.job_id)
     years = years_since_start(row["quote_date"])
-    actual = cm.job_unit_cost(order.cfg, order.qty, paid, years, order.effort, overtime, kit)
+    actual = cm.job_unit_cost(
+        order.cfg, order.qty, index, years, order.effort, overtime, paid_prices(order)
+    )
     row["ship_date"] = iso(ship)
     row["actual_material_cost"] = round(actual["material"] * order.qty, 2)
     row["actual_labor_cost"] = round(actual["labor"] * order.qty, 2)

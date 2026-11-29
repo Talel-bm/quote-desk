@@ -254,20 +254,14 @@ def test_actual_material_is_what_the_suppliers_charged(world):
     jobs = jobs[~jobs["notes"].fillna("").str.contains("major")].head(30)
     items = tables["items"].set_index("part_number")
     prices = commodity.load_prices(7)
-    keys = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel",
-            "SHEET": "sheet"}  # fmt: skip
     index_explains = 0
     for _, job in jobs.iterrows():
         cfg = synth_erp.item_config(items.loc[job["part_number"]])
         index = dict(commodity.prices_on(prices, job["order_date"]))
-        paid, kit = dict(index), None
-        for _, line in tables["purchase_orders"].query("job_id == @job.job_id").iterrows():
-            if line["part_number"] in keys:
-                paid[keys[line["part_number"]]] = line["unit_price"]
-            else:
-                kit = line["unit_price"]
+        lines = tables["purchase_orders"].query("job_id == @job.job_id")
+        paid = dict(zip(lines["part_number"], lines["unit_price"], strict=True))
         # PO prices are stored rounded to the cent, the cost from unrounded prices.
-        expected = cm.material_cost(cfg, paid, kit) * job["quantity"]
+        expected = cm.material_cost(cfg, index, paid) * job["quantity"]
         assert job["actual_material_cost"] == pytest.approx(expected, rel=3e-3)
         from_index = cm.material_cost(cfg, index) * job["quantity"]
         index_explains += abs(job["actual_material_cost"] / from_index - 1) < 3e-3

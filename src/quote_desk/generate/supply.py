@@ -28,7 +28,6 @@ COMPONENT_SUPPLY = {
     "SHEET": ("Steel Service", 2, 10),
     "HW": ("Industrial Supply", 2, 7),  # one supplier group serves every hardware kit
 }
-METAL_OF = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel"}
 PREFERRED_SHARE = 0.6  # the first supplier of a component gets 60% of the orders
 
 ON_TIME_RANGE = (0.82, 0.95)  # hidden on-time rate per supplier
@@ -164,29 +163,23 @@ def delivery(rng, supplier: Supplier, promised: pd.Timestamp, disrupted: bool) -
     return {"arrival": arrival, "slip_days": slip, "cause": cause, "revised": revised}
 
 
-def unit_price(rng, supplier: Supplier, part: str, date, prices, std_cost: dict) -> float:
-    """What this supplier charges per kg (metals) or per kit (hardware) on `date`.
+def unit_price(rng, supplier: Supplier, part: str, date, prices) -> float:
+    """What this supplier charges per kg (metals) or per piece (the rest) on `date`.
 
-    Metals follow the index of the order month; sheet steel has no index and is priced
-    at a fixed share of electrical steel. The supplier's bias and an order-to-order
-    noise make the price spread the cost model's actual material cost reflects.
+    The base is the cost model's component price at the order month's index (sheet steel
+    at its share of electrical steel, pieces at standard cost); the supplier's bias and an
+    order-to-order noise make the price spread the actual material cost reflects.
     """
-    p = commodity.prices_on(prices, date)
-    if part in METAL_OF:
-        base = p[METAL_OF[part]]
-    elif part == "SHEET":
-        base = p["electrical_steel"] * cm.SHEET_STEEL_RATIO
-    else:
-        base = std_cost[part]
+    base = cm.component_price(part, commodity.prices_on(prices, date))
     return float(base * supplier.price_bias * rng.lognormal(0, PRICE_NOISE_SIGMA))
 
 
-def place_order(rng, suppliers, part, qty, uom, order_date, prices, std_cost) -> dict:
+def place_order(rng, suppliers, part, qty, uom, order_date, prices) -> dict:
     """One purchase-order line for a won job: supplier, price, promise and true arrival."""
     supplier = pick_supplier(rng, suppliers, part)
     promised = order_date + pd.Timedelta(days=supplier.lead_days)
     disrupted = in_disruption(supplier, suppliers, order_date)
-    price = unit_price(rng, supplier, part, order_date, prices, std_cost)
+    price = unit_price(rng, supplier, part, order_date, prices)
     return {
         "supplier": supplier,
         "part_number": part,
