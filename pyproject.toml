@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.14.0",
     "faker>=40.54.0",
     "fastapi>=0.165.0",
     "google-genai>=3.6.1",
@@ -58,6 +59,8 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.ruff.lint.per-file-ignores]
 # The model card is a Markdown template: its lines are prose, not code.
 "src/quote_desk/forge/registry.py" = ["E501"]
+# Generated-email templates: lines are prose.
+"src/quote_desk/evals/intake_eval.py" = ["E501"]
 
 [tool.coverage.run]
 source = ["quote_desk"]

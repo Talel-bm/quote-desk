@@ -24,7 +24,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_NO_CACHE=1 \
     UV_PYTHON_DOWNLOADS=never \
     QUOTEDESK_DATA_DIR=/app/data/generated \
-    LLM_PROVIDER=fake
+    LLM_PROVIDER=claude
 COPY --chown=user .python-version pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY --chown=user src ./src

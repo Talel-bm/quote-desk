@@ -6,9 +6,10 @@ priced. More families are added in Step 4; the registry `FAMILIES` is what the r
 of the code uses.
 """
 
+import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TransformerConfig(BaseModel):
@@ -35,6 +36,17 @@ class EnclosureConfig(BaseModel):
     gauge: Literal[12, 14, 16] | None = None
     finish: Literal["powder white", "powder gray", "galvanized"] | None = None
     nema_rating: Literal["NEMA 1", "NEMA 3R", "NEMA 4", "NEMA 12"] | None = None
+
+    @field_validator("size")
+    @classmethod
+    def plain_size(cls, value: str | None) -> str | None:
+        """Normalize '16 x 12 x 6 in' / '16X12X6 po' to '16x12x6' (inches), in code."""
+        if value is None:
+            return None
+        dims = re.findall(r"\d+(?:\.\d+)?", value)
+        if len(dims) != 3:
+            raise ValueError(f"size must be three dimensions like 24x20x8, got {value!r}")
+        return "x".join(f"{float(d):g}" for d in dims)
 
 
 FAMILIES: dict[str, type[BaseModel]] = {

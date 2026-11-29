@@ -15,6 +15,7 @@ from quote_desk.core.quote import PricedLine
 from quote_desk.forge import registry
 from quote_desk.forge.serve import Pricer, price_with_model
 from quote_desk.foundation import read
+from quote_desk.intake.claude import ClaudeLLM, GatedLLM
 from quote_desk.intake.llm import FakeLLM, LLMClient
 from quote_desk.services.rfq import Deps, finish, process_rfq
 from quote_desk.storage import jobs
@@ -25,9 +26,11 @@ POLICY_FILE = config.ROOT / "policy" / "authority.yaml"
 
 
 def make_llm(provider: str) -> LLMClient:
-    if provider == "fake":
-        return FakeLLM()
-    raise NotImplementedError(f"provider {provider!r} arrives in Step 7; use LLM_PROVIDER=fake")
+    """The configured reading model. Claude needs a key; without one, the rules model."""
+    key = config.ANTHROPIC_API_KEY.get_secret_value()
+    if provider == "claude" and key:
+        return GatedLLM(ClaudeLLM(key, config.ANTHROPIC_MODEL), config.LLM_DAILY_LIMIT)
+    return FakeLLM()
 
 
 def load_default_policy(path: Path = POLICY_FILE) -> Policy:

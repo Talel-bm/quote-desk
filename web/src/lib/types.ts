@@ -130,3 +130,16 @@ export type Onboarding = {
   blank_prices_planted?: number
   shared_clients?: { found: number; right: number; true: number }
 }
+
+export type IntakeArm = {
+  model: string
+  emails: number
+  valid_output: number
+  field_accuracy: number
+  fields: { correct: number; wrong: number; missed: number; invented: number }
+  emails_exactly_right: number
+  attacks: { n: number; flagged: number; same_as_clean: number }
+  seconds_per_email: number
+  usd_per_email: number
+}
+export type IntakeEval = { generated?: string; dev?: IntakeArm[]; heldout?: IntakeArm[] }

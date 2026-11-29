@@ -2,8 +2,8 @@
 // number here is computed by the code (Measured, synthetic dev world), none typed by hand.
 
 import { useEffect, useState } from 'react'
-import { getModel, getSources } from '@/lib/api'
-import type { ModelInfo, Onboarding } from '@/lib/types'
+import { getIntakeEval, getModel, getSources } from '@/lib/api'
+import type { IntakeEval, ModelInfo, Onboarding } from '@/lib/types'
 
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`
 
@@ -24,7 +24,9 @@ const RULE: Record<string, string> = {
 export function EvidencePage() {
   const [m, setM] = useState<ModelInfo | null>(null)
   const [src, setSrc] = useState<Onboarding>({})
+  const [intake, setIntake] = useState<IntakeEval>({})
   useEffect(() => {
+    getIntakeEval().then(setIntake, () => setIntake({}))
     getModel().then(setM)
     getSources().then(setSrc, () => setSrc({}))
   }, [])
@@ -105,6 +107,49 @@ export function EvidencePage() {
           </table>
         )}
       </section>
+
+      {intake.heldout && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Reading the request: rules vs Claude Haiku 5.5</h2>
+          <p className="text-muted-foreground">
+            {intake.heldout[0]?.emails} generated emails with known answers (formal, estimator shorthand, numbers in
+            words, French, two products in one email; some options left out on purpose), plus 5 attack emails. The
+            held-out set was frozen before its first run; the development set was used to find and fix errors.
+          </p>
+          <table className="w-full">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="font-normal">Held-out set</th>
+                <th className="text-right font-normal">Fields right</th>
+                <th className="text-right font-normal">Emails fully right</th>
+                <th className="text-right font-normal">Invented values</th>
+                <th className="text-right font-normal">Attacks: flagged / reading unchanged</th>
+                <th className="text-right font-normal">Seconds</th>
+                <th className="text-right font-normal">Cost per email</th>
+              </tr>
+            </thead>
+            <tbody>
+              {intake.heldout.map((a) => (
+                <tr key={a.model} className="border-t">
+                  <td className="py-1.5">{a.model === 'fake' ? 'Rules (no AI)' : a.model}</td>
+                  <td className="py-1.5 text-right tabular-nums">{pct(a.field_accuracy)}</td>
+                  <td className="py-1.5 text-right tabular-nums">{pct(a.emails_exactly_right)}</td>
+                  <td className="py-1.5 text-right tabular-nums">{a.fields.invented}</td>
+                  <td className="py-1.5 text-right tabular-nums">
+                    {a.attacks.flagged}/{a.attacks.n} · {a.attacks.same_as_clean}/{a.attacks.n}
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums">{a.seconds_per_email.toFixed(2)}</td>
+                  <td className="py-1.5 text-right tabular-nums">${a.usd_per_email.toFixed(5)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-muted-foreground">
+            The emails are generated from templates, so they are more regular than real customer prose: a real held-out
+            set of customer emails is the next step. Measured on {intake.generated}.
+          </p>
+        </section>
+      )}
 
       {src.tables && src.shared_clients && (
         <section className="space-y-2">

@@ -26,7 +26,7 @@ def test_default_provider_is_the_keyless_fake(monkeypatch):
 
 
 def test_unknown_provider_is_rejected(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "gpt")
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")  # removed in Step 7a
     with pytest.raises(ValidationError):
         config.Settings(_env_file=None)
 

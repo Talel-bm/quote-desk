@@ -478,6 +478,25 @@ straight-through rate (paired CI); missing-field question recall ≥ 95%; advers
 look-alikes ≤ 10%. Errors scored as correct / wrong / missed / invented; CIs clustered
 by document.
 
+**Step 7a status (2026-11-30): done** (interview slice of Step 7; PDFs, Excel/EDI
+attachments, threads, local models and the agent-written held-out set stay roadmap).
+- Reading model: Claude Haiku 5.5 (`claude-haiku-5-5`, owner's choice) behind the same
+  `LLMClient` port; plain JSON answers, our Pydantic validation and re-ask loop is the gate
+  (the API's strict structured outputs reject the open per-family `config`); a refusal
+  counts as an invalid answer; tokens, seconds and cost recorded per call. `GatedLLM`
+  caps calls per day (300) on the public demo, then the rules model answers. The system
+  prompt lists each family's options and allowed values, generated from the schemas.
+- Eval (`quote-desk eval-intake`, Measured, results committed in
+  `evals/results/intake_eval.json`): 30 generated emails per set in 5 styles + 5 attack
+  twins; labels from catalog configs, only what the email states. Dev set (seed 11): error
+  analysis found one class, enclosure sizes kept their unit ("16x12x6 in"): fixed in code
+  (size normalizer), not in the prompt. Held-out set (seed 99, frozen before its first
+  run): Haiku 100% of fields, 30/30 emails exact, 0 invented, 5/5 attacks flagged and 0/5
+  changed its reading, 0.87 s and $0.00014 per email; rules baseline 72.2% of fields,
+  20% exact. Caveat: template emails are more regular than real customer prose.
+- On the Space: the image prefers Claude (`LLM_PROVIDER=claude`) and falls back to the
+  rules model when no `ANTHROPIC_API_KEY` secret is set.
+
 ### Step 8. Workforce (day 6, ~12 h)
 - Event bus on the global log: agents `intake`, `costing`, `quote`, `followup`,
   `repricing`, `supply` each export `SUBSCRIBES` and a pure `handle(event, view) ->
