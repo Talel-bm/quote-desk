@@ -52,8 +52,8 @@ class PricedLine(BaseModel):
     method: str  # e.g. "baseline: similar job x copper"
     similar: list[SimilarJob] = []
     # Set by the cost model (Step 6a); empty for the baseline.
-    p10: float | None = None
-    p90: float | None = None
+    p10: float | None = Field(default=None, allow_inf_nan=False)
+    p90: float | None = Field(default=None, allow_inf_nan=False)
     should_cost: dict[str, float] = {}  # material, labor, total per unit
     drivers: list[tuple[str, float]] = []  # what moved the estimate, as multipliers
     catalog_item: str | None = None

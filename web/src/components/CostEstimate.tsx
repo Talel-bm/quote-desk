@@ -50,7 +50,7 @@ export function TrackRecord({ info }: { info: ModelInfo | null }) {
     <p className="text-xs text-muted-foreground">
       Track record (measured on {info.n_test} past jobs it had not seen, synthetic dev world): 80% ranges held{' '}
       {pct(info.coverage.value)} of actual costs; typical error {pct(info.wape.model)} against{' '}
-      {pct(info.wape.estimator_implied)} for the estimators' own quotes. Model {info.model_id}.
+      {pct(info.wape.estimator_implied)} for the cost implied by the estimators’ quotes. Model {info.model_id}.
     </p>
   )
 }
@@ -85,7 +85,7 @@ export function CostEstimate({ line }: { line: QuoteLine }) {
             {line.catalog_item && <div className="mt-1 text-muted-foreground">Catalog item: {line.catalog_item}</div>}
           </div>
           <div>
-            <div className="mb-1 font-medium">What moved the estimate</div>
+            <div className="mb-1 font-medium">What moved it, compared with a typical job</div>
             <div className="flex flex-wrap gap-1">
               {line.drivers.map(([name, factor]) => (
                 <span

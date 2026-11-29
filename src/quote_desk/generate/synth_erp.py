@@ -405,7 +405,8 @@ def make_jobs(rng, customers, catalog, prices, shop_load, n_jobs: int) -> pd.Dat
             "actual_unit_cost": None,
             "notes": None,
         }
-        if won:
+        ship = quote_date + pd.Timedelta(days=int(rng.integers(30, 91)))
+        if won and ship < TODAY:  # won and shipped: its actual cost is known (audit B2)
             actual = cm.actual_unit_cost(
                 cfg,
                 qty,
@@ -415,7 +416,7 @@ def make_jobs(rng, customers, catalog, prices, shop_load, n_jobs: int) -> pd.Dat
                 shop_load=shop_load[quote_date.strftime("%Y-%m")],
                 customer_factor=cust["_labor_factor"],
             )
-            row["ship_date"] = iso(quote_date + pd.Timedelta(days=int(rng.integers(30, 91))))
+            row["ship_date"] = iso(ship)
             row["actual_material_cost"] = round(actual["material"] * qty, 2)
             row["actual_labor_cost"] = round(actual["labor"] * qty, 2)
             row["actual_unit_cost"] = round(actual["total"], 2)
@@ -550,7 +551,7 @@ def add_cancelled(jobs, rng, share=0.03):
     """Mark ~3% of won jobs as cancelled, leaving the partial costs booked before
     cancellation. Their unit cost looks cheap and would mislead a model."""
     jobs = jobs.copy()
-    won = jobs.index[jobs["status"] == "won"]
+    won = jobs.index[(jobs["status"] == "won") & jobs["actual_unit_cost"].notna()]
     picked = rng.choice(won, size=int(len(won) * share), replace=False)
     material = jobs.loc[picked, "actual_material_cost"] * rng.uniform(0.2, 0.6, len(picked))
     labor = jobs.loc[picked, "actual_labor_cost"] * rng.uniform(0.0, 0.3, len(picked))
@@ -566,7 +567,7 @@ def add_cancelled(jobs, rng, share=0.03):
 def add_outliers(jobs, rng, share=0.005):
     """Typo-style errors on ~0.5% of won jobs: unit cost off by a factor of 10."""
     jobs = jobs.copy()
-    won = jobs.index[jobs["status"] == "won"]
+    won = jobs.index[(jobs["status"] == "won") & jobs["actual_unit_cost"].notna()]
     picked = rng.choice(won, size=max(1, int(len(won) * share)), replace=False)
     factor = rng.choice([10.0, 0.1], size=len(picked))
     jobs.loc[picked, "actual_unit_cost"] = (jobs.loc[picked, "actual_unit_cost"] * factor).round(2)

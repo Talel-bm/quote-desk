@@ -203,16 +203,46 @@ needs_data = pytest.mark.skipif(
 
 
 @needs_data
-def test_a_fold_trains_only_on_jobs_shipped_before_its_origin():
+def test_a_fold_trains_only_on_jobs_shipped_before_its_origin():  # audit R5: can now fail
     from quote_desk.forge.registry import load_planning
     from quote_desk.foundation import read
 
-    history = read.cost_history()
-    fold = bt.run_fold(history, load_planning(), "2026-02-01")
+    fold = bt.run_fold(read.cost_history(), load_planning(), "2026-02-01")
+    origin = pd.Timestamp("2026-02-01")
+    assert pd.to_datetime(fold.train["ship_date"]).max() < origin  # every label was known
     quoted = pd.to_datetime(fold.test["quote_date"])
-    assert quoted.min() >= pd.Timestamp("2026-02-01") and quoted.max() < pd.Timestamp("2026-05-01")
-    late = history[pd.to_datetime(history["ship_date"]) >= pd.Timestamp("2026-02-01")]
-    assert not late.empty  # such jobs exist, and run_fold must not have trained on them
+    assert quoted.min() >= origin and quoted.max() < pd.Timestamp("2026-05-01")
+    assert not set(fold.train["job_id"]) & set(fold.test["job_id"])
+
+
+def test_training_outliers_are_dropped_by_family_and_only_the_extremes():
+    rng = np.random.default_rng(3)
+    n = 200
+    train = pd.DataFrame(
+        {
+            "product_family": ["transformer"] * n,
+            "should_cost": 1000.0,
+            "actual_unit_cost": 1000.0 * rng.lognormal(0, 0.1, n),
+        }
+    )
+    train.loc[0, "actual_unit_cost"] = 10_000.0  # a x10 typo
+    kept = bt.drop_training_outliers(train)
+    assert 0 not in kept.index and len(kept) >= n - 3
+
+
+def test_paired_gap_is_positive_when_the_model_is_better_and_its_ci_brackets_it():
+    rng = np.random.default_rng(4)
+    rows = pd.DataFrame(
+        {
+            "actual_unit_cost": rng.uniform(100, 1000, 300),
+            "quantity": 1,
+            "month": rng.choice([f"2026-{m:02d}" for m in range(1, 13)], 300),
+        }
+    )
+    rows["model"] = rows["actual_unit_cost"] * rng.lognormal(0, 0.05, 300)
+    rows["baseline"] = rows["actual_unit_cost"] * rng.lognormal(0, 0.20, 300)
+    gap = bt.paired_gap(rows, "baseline")
+    assert gap["ci_low"] < gap["gap"] < gap["ci_high"] and gap["ci_low"] > 0
 
 
 # --- serving -------------------------------------------------------------------------
@@ -252,3 +282,53 @@ def test_no_exact_match_falls_back_to_the_closest_item():  # never again: KeyErr
     )
     item, exact = match_item(line, items)
     assert not exact and item["part_number"] in {"TX-1", "TX-2"}
+
+
+FACTS = {"kva_range": [15.0, 1000.0], "volume_range": [1152.0, 46656.0], "max_quantity": 50}
+
+
+@pytest.mark.parametrize(
+    ("config", "qty", "why"),
+    [
+        ({"size": "120x120x60"}, 1, "box size"),  # audit B1: was priced with a tight range
+        ({"size": "24x20x8"}, 5000, "more than any past job"),  # audit B1
+        ({"kva": 5000.0}, 1, "outside the trained range"),
+    ],
+)
+def test_requests_outside_the_training_box_go_to_an_estimator(config, qty, why):
+    from quote_desk.forge.serve import outside_training
+
+    family = "enclosure" if "size" in config else "transformer"
+    item = pd.Series({"part_number": "X", "size": "24x20x8", "kva": 75.0})
+    line = RFQLine(family=family, quantity=qty, config=config)
+    assert why in outside_training(line, item, False, FACTS)
+
+
+def test_a_request_inside_the_box_and_close_to_an_item_uses_the_model():
+    from quote_desk.forge.serve import outside_training
+
+    item = pd.Series({"part_number": "X", "size": "24x20x8", "gauge": 14})
+    line = RFQLine(family="enclosure", quantity=10, config={"size": "24x20x8", "gauge": 12})
+    assert outside_training(line, item, False, FACTS) is None
+
+
+def test_a_nan_range_counts_as_fully_uncertain():  # audit N1
+    from quote_desk.core.quote import PricedLine
+    from quote_desk.workforce.quote import range_width
+
+    with pytest.raises(ValueError):
+        PricedLine(family="t", quantity=1, config={}, unit_cost=1.0, method="m", p10=float("nan"))
+    ok = PricedLine(
+        family="t", quantity=1, config={}, unit_cost=100.0, method="m", p10=90.0, p90=110.0
+    )
+    assert range_width([ok]) == 0.2
+
+
+@needs_data
+def test_the_saved_champion_loads_and_predicts_like_the_trained_model(tmp_path):
+    from quote_desk.forge import registry
+
+    folder = registry.train_and_save(root=tmp_path)
+    model, meta, metrics = registry.load_champion(tmp_path)
+    assert meta["model_id"] == folder.name and "verdict" in metrics
+    assert (folder / "model_card.md").read_text(encoding="utf-8").startswith("# Model card")

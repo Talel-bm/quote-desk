@@ -393,6 +393,43 @@ Pass criteria (in `evals/preregistration.yaml` before the first scored run):
 - leakage tests pass (no feature known after the quote date; label dates before origin);
 - promotion requires the paired CI on interval score to exclude 0.
 
+**Step 6a status (2026-11-29): done** (branch `step-6a-forge`; the scope in the interview
+plan: current North data, 2 families; lead time, win model, cold start and truth-check are
+roadmap).
+- Generator first: estimators now price from the ADR 0015 habits; winning is a logistic
+  against a noisy competitor price (winner's curse real); list markups and market level
+  recalibrated (habits untouched). Won jobs not shipped by the business date have no cost
+  (audit B2). ADR 0015's band passes in WAPE on seeds 42/1/2 (oracle 9.7/7.6/10.9% vs
+  estimators 19.9/16.1/16.9%); its "as implemented" section records 4 deviations.
+- Realism across seeds (clean data, Measured): hit rate 52.7 / 33.2 / 34.6%; won-job
+  median margin 13.7 / 25.6 / 19.6%; won jobs losing money 27.0 / 10.3 / 15.4%. Seed 42
+  (the dev world) is the gloomiest: say so if asked.
+- Pass rules committed before the first run (`evals/preregistration.yaml`, one dated
+  amendment for the review-queue exclusion). **Results (Measured, dev world, 4 quarterly
+  origins, ~500 test jobs; `quote-desk forge-backtest`)**: WAPE model 8.9%, should-cost
+  alone 13.4%, estimators' implied cost 17.6%; gap to the estimators 8.8 points (95% CI
+  5.5-12.3): pass; gap to the best other baseline: pass; 80% range held 79.9% of actual
+  costs (CI 76.2-83.1): pass; median width 33% of P50. `quote-desk forge-oracle`: plan
+  oracle 10.2%, informed oracle (plan + hidden customer labor and overtime) 7.0%, gap
+  closed 82%. The model beats the plan oracle because it learns each customer's extra
+  work from history (audit: without `customer_id` it scores 10.5%).
+- Decisions: sheet steel priced at a share of electrical steel read from purchase orders
+  (no public index); loaded labor rate from the 6 months of jobs before each origin;
+  blank BOM quantities filled from parts of the same size (fail loudly if impossible);
+  size weighted double in the similar-job distance, boxes compared by volume; requests
+  outside the trained box (size, volume, quantity, or > 1.5 from any catalog item) go to
+  an estimator; new policy rule R-WIDE-RANGE (memo 2.3): range wider than half the cost,
+  or no model range, needs a senior.
+- Audit (one agent): B1 out-of-catalog requests priced with a tight range (fixed:
+  `outside_training`); B2 unshipped jobs carried actual costs and showed as similar jobs
+  (fixed at the source and in serving); B3 model card overstated dropped outliers (fixed);
+  R1 review-queue test exclusion (declared + counted); R2 oracle not a ceiling (two oracles
+  + gap closed reported); R4 ADR 0015 drift (recorded); R5 weak tests (leakage test now
+  checks the training rows; abstain, bootstrap, outliers, champion round-trip tested);
+  N1 NaN range fail-closed; N3/N4 UI wording. Recorded, not fixed: N2 sheet share from
+  current POs (constant in this world); N5 estimator baseline includes pricing noise;
+  ADR 0006's shrinkage toward the group and SPEC's truth-check are not built.
+
 ### Step 7. Intake (day 5, ~11 h)
 - `envelope.py` (headers, trusted authentication results, body without quoted history,
   attachments with hashes), `router.py`, handlers: `edi850` and `sheet` are deterministic

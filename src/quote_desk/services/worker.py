@@ -34,6 +34,13 @@ def load_default_policy(path: Path = POLICY_FILE) -> Policy:
     return load_policy(path.read_text(encoding="utf-8"))
 
 
+def shipped_before(history, as_of: str):  # type: ignore[no-untyped-def]
+    """Only jobs whose actual cost was known on the business date (audit B2)."""
+    import pandas as pd
+
+    return history[pd.to_datetime(history["ship_date"]) < pd.Timestamp(as_of)]
+
+
 def load_pricer() -> Pricer | None:
     """The champion cost model with the data it needs, or None if none is trained."""
     champion = registry.load_champion()
@@ -47,7 +54,7 @@ def load_pricer() -> Pricer | None:
         metrics=metrics,
         plan=registry.load_planning(),
         items=items[items["item_type"] == "finished"],
-        history=read.cost_history(),
+        history=shipped_before(read.cost_history(), config.AS_OF),
         metal_prices=read.metal_prices(),
     )
 

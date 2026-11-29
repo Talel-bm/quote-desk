@@ -28,7 +28,7 @@ TEST_START = pd.Timestamp("2025-11-01")  # year 3 of the history
 
 def won_jobs(tables: dict[str, pd.DataFrame], prices: pd.DataFrame) -> pd.DataFrame:
     """Won jobs joined with their item config, customer, and metal prices at quote date."""
-    jobs = tables["jobs"].query("status == 'won'")
+    jobs = tables["jobs"].query("status == 'won'").dropna(subset=["actual_unit_cost"])
     df = jobs.merge(tables["items"], on="part_number").merge(
         tables["customers"][["customer_id", "segment"]], on="customer_id"
     )

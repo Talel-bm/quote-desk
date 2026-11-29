@@ -43,7 +43,8 @@ def range_width(priced: list[PricedLine]) -> float:
         return 1.0
     spread = sum((float(line.p90 or 0) - float(line.p10 or 0)) * line.quantity for line in priced)
     middle = sum(line.unit_cost * line.quantity for line in priced)
-    return round(spread / middle, 4)
+    width = spread / middle
+    return round(width, 4) if math.isfinite(width) else 1.0  # fail closed
 
 
 def describe(line: PricedLine) -> str:

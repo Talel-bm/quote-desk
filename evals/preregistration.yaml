@@ -28,3 +28,13 @@ forge:
   if_fail: >
     Report the numbers as they are. The value claim then rests on speed and an honest
     range, not on beating the estimators.
+
+amendments:
+  - date: 2026-11-29
+    reason: >
+      Audit R1 (Step 6a). The run excluded test jobs whose recorded cost is in
+      Foundation's review queue (suspected data errors such as x10 typos), a rule the
+      original text did not state. It is now declared, and the count is reported as
+      n_review_excluded (1 job in the first run). Per-family coverage stays reported
+      with no pass rule, a deliberate weakening of SPEC Step 6's per-family rule,
+      decided before the first run.

@@ -20,6 +20,7 @@ import pandas as pd
 from quote_desk import config
 from quote_desk.forge import backtest as bt
 from quote_desk.forge import model as cost_model
+from quote_desk.forge.baseline import box_volume
 from quote_desk.forge.should_cost import Planning, add_should_cost, loaded_rate, planning
 from quote_desk.foundation import read
 
@@ -59,6 +60,27 @@ def training_rows(history: pd.DataFrame, plan: Planning, as_of: str) -> tuple[pd
     return bt.drop_training_outliers(add_should_cost(shipped, plan, rate)), rate
 
 
+def training_facts(
+    rows: pd.DataFrame, history: pd.DataFrame, plan: Planning, as_of: str, rate: float
+) -> dict:
+    """What the model was trained on, and the box of requests it may be trusted for."""
+    first = str(plan.prices.index.min())
+    priced = history[history["quote_date"].astype(str).str[:7] > first]
+    shipped = int((pd.to_datetime(priced["ship_date"]) < pd.Timestamp(as_of)).sum())
+    volume = rows["size"].dropna().map(box_volume)
+    return {
+        "as_of": as_of,
+        "rows": len(rows),
+        "dropped_outliers": shipped - len(rows),  # after the same first-month filter (audit B3)
+        "loaded_rate": rate,
+        "git": git_sha(),
+        "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "kva_range": [float(rows["kva"].min()), float(rows["kva"].max())],
+        "volume_range": [float(volume.min()), float(volume.max())],
+        "max_quantity": int(rows["quantity"].max()),
+    }
+
+
 def model_card(model_id: str, summary: dict, facts: dict) -> str:
     w, v, cov = summary["wape"], summary["verdict"], summary["coverage"]
     pct = lambda x: f"{100 * x:.1f}%"  # noqa: E731
@@ -85,8 +107,9 @@ person approves every quote (authority policy).
 ## Evidence (Measured, dev world)
 Rolling-origin backtest, origins {", ".join(bt.ORIGINS)}; each trains only on jobs
 shipped before the origin and tests on the next 3 months of quotes ({summary["n_test"]}
-jobs; {summary["n_excluded"]} left out because a method had no prediction). Pass rules
-were committed before the run (`evals/preregistration.yaml`).
+jobs; {summary["n_excluded"]} left out because a method had no prediction, and
+{summary.get("n_review_excluded", 0)} because their recorded cost is in Foundation's review queue). Pass
+rules were committed before the run (`evals/preregistration.yaml`, one dated amendment).
 
 | Method | WAPE |
 |---|---|
@@ -103,6 +126,10 @@ were committed before the run (`evals/preregistration.yaml`).
 | Family | Jobs | WAPE | 80% range coverage (95% CI) |
 |---|---|---|---|
 {families}
+
+Per-family coverage is reported with no pass rule (decided before the first run; SPEC
+Step 6 had asked for one). How close this gets to the generator's own oracles is in
+`quote-desk forge-oracle` (evals only).
 
 ## Limits
 - Synthetic data whose generator the author wrote; the model never sees its formulas
@@ -128,11 +155,7 @@ def train_and_save(as_of: str = config.AS_OF, root: Path | None = None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     for q, booster in model.boosters.items():
         booster.save_model(str(folder / f"q{int(q * 100):02d}.txt"))
-    shipped = (pd.to_datetime(history["ship_date"]) < pd.Timestamp(as_of)).sum()
-    facts = {"as_of": as_of, "rows": len(rows), "dropped_outliers": int(shipped - len(rows)),
-             "loaded_rate": rate, "git": git_sha(),
-             "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
-             "kva_range": [float(rows["kva"].min()), float(rows["kva"].max())]}  # fmt: skip
+    facts = training_facts(rows, history, plan, as_of, rate)
     meta = {"categories": model.categories, "adjust": model.adjust,
             "calibration_rows": model.calibration_rows, "facts": facts}  # fmt: skip
     (folder / "model.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from quote_desk.core.quote import PricedLine, RFQLine
-from quote_desk.forge.baseline import distance, price_line, same
+from quote_desk.forge.baseline import box_volume, distance, price_line, same
 from quote_desk.forge.model import CostModel, features, predict_costs
 from quote_desk.forge.should_cost import Planning, should_cost
 
@@ -78,18 +78,39 @@ def match_item(line: RFQLine, items: pd.DataFrame) -> tuple[pd.Series | None, bo
     return pool.iloc[int(np.argmin(scores))], False
 
 
+MAX_DISTANCE = 1.5  # closest item further than this (e.g. 3 options off) -> an estimator
+
+
+def outside_training(line: RFQLine, item, exact: bool, facts: dict) -> str | None:
+    """Why the model should not be trusted for this request, or None (audit B1).
+
+    The model only knows the box it was trained in: sizes, quantities, and requests close
+    to a catalog item. Outside it, a confident-looking range would be a guess.
+    """
+    if item is None:
+        return f"no catalog item of family {line.family}"
+    kva = line.config.get("kva")
+    lo, hi = facts["kva_range"]
+    if kva is not None and not lo <= float(kva) <= hi:
+        return f"{kva:g} kVA is outside the trained range ({lo:g}-{hi:g} kVA)"
+    size = line.config.get("size")
+    if size is not None:
+        lo, hi = facts["volume_range"]
+        if not lo * 0.9 <= box_volume(size) <= hi * 1.1:
+            return f"box size {size} is outside the sizes in the history"
+    if line.quantity > facts["max_quantity"]:
+        return f"{line.quantity} units is more than any past job ({facts['max_quantity']})"
+    if not exact and distance(line.config, item) > MAX_DISTANCE:
+        return f"no catalog item is close to this configuration (closest: {item['part_number']})"
+    return None
+
+
 def price_with_model(
     line: RFQLine, pricer: Pricer, customer: dict | None, as_of: str
 ) -> PricedLine:
     """The model's range for one line, or the baseline with the reason it was used."""
     item, exact = match_item(line, pricer.items)
-    kva_lo, kva_hi = pricer.meta["facts"]["kva_range"]
-    kva = line.config.get("kva")
-    reason = None
-    if item is None:
-        reason = f"no catalog item of family {line.family}"
-    elif kva is not None and not kva_lo <= float(kva) <= kva_hi:
-        reason = f"{kva} kVA is outside the trained range ({kva_lo:g}-{kva_hi:g} kVA)"
+    reason = outside_training(line, item, exact, pricer.meta["facts"])
     if reason:
         fallback = price_line(line, pricer.history, pricer.metal_prices, as_of[:7])
         return fallback.model_copy(update={"needs_estimator": reason})

@@ -35,6 +35,7 @@ def main() -> None:
     # Forge
     commands.add_parser("forge-train", help="backtest, train and save the champion cost model")
     commands.add_parser("forge-backtest", help="print the pre-registered backtest")
+    commands.add_parser("forge-oracle", help="eval: model vs the generator's oracles")
 
     # App
     commands.add_parser("serve", help="run the web app and API (http://127.0.0.1:8000)")
@@ -84,6 +85,10 @@ def main() -> None:
 
         _, summary = backtest(cost_history(), load_planning())
         print(json.dumps(summary, indent=2, default=float))
+    elif args.command == "forge-oracle":
+        from quote_desk.evals.forge_oracle import report
+
+        report()
     elif args.command == "serve":
         from quote_desk.api.main import main as serve
 

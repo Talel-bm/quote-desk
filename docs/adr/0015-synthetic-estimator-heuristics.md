@@ -31,3 +31,18 @@ above are not tuned to pass it.
 "Does it beat our estimators?" gets an honest, pre-committed test. The value claim
 stays robust even if accuracy ties: seconds instead of days, a calibrated range, and
 consistency across estimators.
+
+## As implemented (2026-11-29, audit of Step 6a)
+Recorded rather than changed after the measurement, so the comparison is not tuned. The
+code (`generate/synth_erp.py::estimator_cost`) differs from the text above in four ways:
+1. **Anchor:** half on the last estimate for the *same part number* (an exponential memory
+   of past estimates), not on the most similar job scaled by size.
+2. **Workload:** noise grows with the month's shop load, not with the open-RFQ backlog
+   (the generator has no RFQ backlog yet).
+3. **Per-estimator parameters:** only the bias is drawn per estimator; the other habits are
+   shared.
+4. **ETO engineering hours:** not modelled (no ETO family in the current world). Open
+   quotes are priced with neutral habits (bias 1, normal workload, no anchor).
+The band was applied as written and passes in WAPE on seeds 42 / 1 / 2: oracle 9.7 / 7.6 /
+10.9% vs estimators 19.9 / 16.1 / 16.9% (the Step 6a commit message quoted MAPE gaps of
+6.1 / 6.5 / 3.9 points, which also pass).

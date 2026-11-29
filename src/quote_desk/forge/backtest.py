@@ -78,6 +78,8 @@ def similar_job_metal(train: pd.DataFrame, test: pd.DataFrame, plan: Planning) -
 class Fold:
     origin: str
     test: pd.DataFrame  # test rows with every method's prediction as a column
+    train: pd.DataFrame  # the rows the model learned from (exposed for the leakage tests)
+    review_excluded: int  # test jobs left out: their cost is in Foundation's review queue
 
 
 def run_fold(history: pd.DataFrame, plan: Planning, origin: str, seed: int = 42) -> Fold:
@@ -94,7 +96,11 @@ def run_fold(history: pd.DataFrame, plan: Planning, origin: str, seed: int = 42)
     train = add_should_cost(shipped, plan, rate)
     train = drop_training_outliers(train)
     quoted = pd.to_datetime(history["quote_date"])
-    test = history[(quoted >= start) & (quoted < end) & ~history["needs_review"].astype(bool)]
+    window = history[(quoted >= start) & (quoted < end)]
+    # A job whose recorded cost is in Foundation's review queue (a suspected data error,
+    # e.g. a x10 typo) is not a fair label: left out and counted (preregistration amendment).
+    review = window["needs_review"].astype(bool)
+    test = window[~review]
     test = add_should_cost(test, plan, rate)
 
     model = cost_model.train(train, plan.prices, seed)
@@ -114,7 +120,7 @@ def run_fold(history: pd.DataFrame, plan: Planning, origin: str, seed: int = 42)
         origin=origin,
         month=quoted[test.index].dt.strftime("%Y-%m"),
     )  # fmt: skip
-    return Fold(origin, test)
+    return Fold(origin, test, train, int(review.sum()))
 
 
 METHODS = (
@@ -212,7 +218,9 @@ def verdict(summary: dict) -> dict[str, bool]:
 def backtest(
     history: pd.DataFrame, plan: Planning, origins=ORIGINS, seed: int = 42
 ) -> tuple[pd.DataFrame, dict]:
-    rows = pd.concat([run_fold(history, plan, o, seed).test for o in origins], ignore_index=True)
+    folds = [run_fold(history, plan, o, seed) for o in origins]
+    rows = pd.concat([f.test for f in folds], ignore_index=True)
     summary = summarize(rows)
+    summary["n_review_excluded"] = sum(f.review_excluded for f in folds)
     summary["verdict"] = verdict(summary)
     return rows, summary
