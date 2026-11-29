@@ -34,7 +34,10 @@ COPY --chown=user policy ./policy
 COPY --chown=user docs/policy ./docs/policy
 COPY --chown=user evals ./evals
 # the data the app reads: same seed, same world, every build
-RUN uv run --no-sync quote-desk generate && uv run --no-sync quote-desk clean \n    && uv run --no-sync quote-desk forge-train && uv run --no-sync quote-desk onboard-quebec
+RUN uv run --no-sync quote-desk generate \
+    && uv run --no-sync quote-desk clean \
+    && uv run --no-sync quote-desk forge-train \
+    && uv run --no-sync quote-desk onboard-quebec
 COPY --chown=user --from=web /web/dist ./web/dist
 ENV PATH=/app/.venv/bin:$PATH \
     HOST=0.0.0.0 \

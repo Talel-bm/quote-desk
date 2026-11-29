@@ -30,3 +30,8 @@ def test_space_readme_header_and_stage(tmp_path):
 def test_space_header_respects_hugging_face_limits():  # never again: upload refused
     line = next(x for x in space_readme("").splitlines() if x.startswith("short_description"))
     assert len(line.split(": ", 1)[1]) <= 60
+
+
+def test_dockerfile_has_no_literal_backslash_n():  # never again: broke the Space build
+    text = (config.ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "\n" not in text.replace("\\n", "")
