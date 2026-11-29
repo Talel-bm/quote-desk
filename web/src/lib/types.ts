@@ -54,6 +54,7 @@ export type Quote = {
   policy?: { bucket: Bucket; rule_ids: string[]; reasons: string[]; flags: string[]; policy_version: string }
   history: { position: number; at: string; text: string }[]
   decision: 'approved' | 'rejected' | null
+  revision?: { quote_id: string; unit_price: number; cost_before: number; cost_after: number; margin_before: number; margin_after: number; reason: string } | null
   version: number
 }
 
@@ -79,5 +80,35 @@ export type ModelInfo = {
   coverage?: { value: number; ci: [number, number]; target: number }
   median_relative_width?: number
   verdict?: Record<string, boolean>
+  vs_best_baseline?: { gap: number; ci_low: number; ci_high: number }
+  best_other_baseline?: string
+  per_family?: Record<string, { n: number; coverage: number; ci: [number, number]; wape: number }>
   facts?: { as_of: string; rows: number; loaded_rate: number }
+}
+
+export type RepriceResult = {
+  run_id: string
+  checked: number
+  revise: number
+  keep: number
+  'index-linked': number
+  quotes: { quote_id: string; action: string; reason: string; margin_before: number; margin_after: number }[]
+}
+
+export type PolicyRule = {
+  id: string
+  effect: 'permit' | 'forbid'
+  principal: { kind: string; roles_in?: string[] | null; roles_not_in?: string[] | null }
+  action: string
+  when: { field: string; op: string; value: number }[]
+  reason: string
+  source: string
+  memo: string
+}
+
+export type Simulation = {
+  rule_id: string
+  value: number
+  checked: number
+  changes: { quote_id: string; customer: string; from: string; to: string; reasons: string[] }[]
 }
