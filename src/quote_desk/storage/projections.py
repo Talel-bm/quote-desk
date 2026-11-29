@@ -12,6 +12,7 @@ import sqlite3
 from quote_desk.core.events import StoredEvent
 from quote_desk.storage.events import PROJECTORS, projector, read_after
 
+BUCKET_WORDS = {"ready": "ready to approve", "needs_senior": "needs a senior", "flagged": "flagged"}
 PROJECTION_TABLES = ("inbox_items", "runs", "run_steps", "quote_view")
 
 
@@ -67,16 +68,23 @@ def run_finished(conn: sqlite3.Connection, event: StoredEvent) -> None:
 @projector("quote.drafted")
 def quote_drafted(conn: sqlite3.Connection, event: StoredEvent) -> None:
     p = event.payload
-    summary = ", ".join(f"{line['family']} x{line['qty']}" for line in p["lines"])
+    summary = ", ".join(f"{line['qty']} x {line['family']}" for line in p["lines"])
     conn.execute(
         "INSERT OR REPLACE INTO inbox_items (quote_id, run_id, customer, summary, total, bucket,"
-        " last_position) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
-        (p["quote_id"], event.run_id, p["customer"], summary, p["total"], event.position),
+        " last_position, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)",
+        (
+            p["quote_id"],
+            event.run_id,
+            p["customer"],
+            summary,
+            p["total"],
+            event.position,
+            event.sim_at.isoformat(),
+        ),
     )
-    merge_quote_view(
-        conn, p["quote_id"], **{k: p[k] for k in ("customer", "lines", "total", "reply")}
-    )
-    add_history(conn, p["quote_id"], event, "draft prepared by agent:quote")
+    fields = ("customer", "recipient", "lines", "total", "reply")
+    merge_quote_view(conn, p["quote_id"], **{k: p[k] for k in fields}, run_id=event.run_id)
+    add_history(conn, p["quote_id"], event, "Draft prepared by the quote agent")
 
 
 @projector("policy.decided")
@@ -98,7 +106,12 @@ def policy_decided(conn: sqlite3.Connection, event: StoredEvent) -> None:
         p["quote_id"],
         policy={k: p[k] for k in ("bucket", "rule_ids", "reasons", "flags", "policy_version")},
     )
-    add_history(conn, p["quote_id"], event, f"policy {p['policy_version']}: {p['bucket']}")
+    add_history(
+        conn,
+        p["quote_id"],
+        event,
+        f"Authority policy {p['policy_version']}: {BUCKET_WORDS.get(p['bucket'], p['bucket'])}",
+    )
 
 
 @projector("quote.decided")
@@ -109,13 +122,21 @@ def quote_decided(conn: sqlite3.Connection, event: StoredEvent) -> None:
         (p["decision"], event.position, p["quote_id"]),
     )
     note = f" ({p['reason']})" if p["reason"] else ""
-    add_history(conn, p["quote_id"], event, f"{p['decision']} by {event.actor}{note}")
+    add_history(
+        conn,
+        p["quote_id"],
+        event,
+        f"{p['decision'].capitalize()} by {event.actor.split(':')[-1]}{note}",
+    )
 
 
 @projector("email.staged")
 def email_staged(conn: sqlite3.Connection, event: StoredEvent) -> None:
     add_history(
-        conn, event.payload["quote_id"], event, f"reply queued to {event.payload['recipient']}"
+        conn,
+        event.payload["quote_id"],
+        event,
+        f"Reply queued in the outbox for {event.payload['recipient']}",
     )
 
 

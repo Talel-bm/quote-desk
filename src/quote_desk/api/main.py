@@ -178,11 +178,14 @@ def create_app(
     async def stream(
         after: int = 0, last_event_id: str | None = Header(default=None)
     ) -> AsyncIterator[ServerSentEvent]:
-        """Every event after `after` (or the browser's Last-Event-ID on reconnect), then
+        """Every event after `after` (-1: from now on; or the browser's Last-Event-ID on
+        reconnect), then
         new ones as they are written. The database is the truth: a reconnecting client
         resumes exactly where it stopped, with nothing missed or repeated."""
         position = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
         conn = connect(db_path)
+        if position < 0:  # after=-1: only events written from now on
+            position = conn.execute("SELECT COALESCE(MAX(position), 0) FROM events").fetchone()[0]
         try:
             while True:
                 for event in read_after(conn, position):

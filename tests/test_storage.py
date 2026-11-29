@@ -54,8 +54,8 @@ def drafted(quote: str = "Q-1", run: str = "R-1") -> NewEvent:
 
 
 def test_migrations_apply_once(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
-    assert migrate(conn) == 1  # running again changes nothing
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert migrate(conn) == 2  # running again changes nothing
 
 
 def test_append_assigns_global_and_stream_order(conn):

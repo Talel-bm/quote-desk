@@ -112,3 +112,17 @@ def test_stream_resumes_after_last_event_id_with_nothing_missed_or_repeated(api)
     rest = read_sse(client, "/api/stream", headers={"Last-Event-ID": "3"}, wanted=total - 3)
     assert [e["id"] for e in rest] == list(range(4, total + 1))
     assert rest[-1]["data"]["type"] == "run.finished"
+
+
+def test_stream_from_now_skips_the_past(api):
+    client, db, deps = api
+    client.post("/api/rfq", json={"sender": "buyer@acme.com", "body": "75 kva copper transformer"})
+    process_all(db, deps)
+    client.post("/api/rfq", json={"sender": "buyer@acme.com", "body": "150 kva copper transformer"})
+    # the second email is already written; only events after "now" would stream, so
+    # start the stream, then process the second run and expect its first event next
+    import threading
+
+    threading.Timer(0.5, process_all, args=(db, deps)).start()
+    (event,) = read_sse(client, "/api/stream?after=-1", wanted=1)
+    assert event["data"]["run_id"] == "R-0002" and event["data"]["type"] == "step.finished"
