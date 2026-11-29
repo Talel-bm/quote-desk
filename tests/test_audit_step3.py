@@ -154,7 +154,8 @@ def test_an_incomplete_or_nan_context_is_refused(context):
 def test_policy_typos_are_refused_when_loading():
     text = POLICY.model_dump_json()
     data = POLICY.model_dump()
-    data["rules"][2]["when"][0]["field"] = "margn"
+    low_margin = next(r for r in data["rules"] if r["id"] == "R-LOW-MARGIN")
+    low_margin["when"][0]["field"] = "margn"
     with pytest.raises(ValueError, match="unknown field"):
         load_policy(__import__("json").dumps(data))
     data = POLICY.model_dump()
@@ -260,7 +261,7 @@ def test_two_connections_migrating_at_once_do_not_collide(tmp_path):
     path = tmp_path / "app.sqlite"
     raw = sqlite3.connect(path, isolation_level=None)  # opened before any migration
     connect(path).close()  # another process migrates first
-    assert migrate(raw) == 3  # this one sees the work done and skips it
+    assert migrate(raw) == 4  # this one sees the work done and skips it
     raw.close()
 
 

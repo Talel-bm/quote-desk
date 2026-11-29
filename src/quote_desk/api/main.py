@@ -33,12 +33,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Scope
 
 from quote_desk import config
+from quote_desk.core.clock import SimClock
 from quote_desk.forge import registry
 from quote_desk.forge.serve import Pricer
 from quote_desk.services import inbox
 from quote_desk.services.policy_sim import simulate
 from quote_desk.services.reprice import reprice
 from quote_desk.services.rfq import Deps, submit_rfq
+from quote_desk.services.timeline import advance, decide_followup, followup_summary, load_offset
 from quote_desk.services.worker import default_deps, load_pricer, run_forever
 from quote_desk.storage.db import connect
 from quote_desk.storage.events import ConcurrencyError, read_after, verify_chain
@@ -65,6 +67,17 @@ class DecisionIn(BaseModel):
 class RepriceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     copper_pct: float = Field(ge=-50, le=100)  # e.g. 12 for copper +12%
+
+
+class AdvanceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    days: int = Field(ge=1, le=60)
+
+
+class FollowupIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approved", "rejected"]
+    role: Literal["estimator", "senior"]
 
 
 class SimulateIn(BaseModel):
@@ -100,7 +113,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        connect(db_path).close()  # create and migrate before anything else
+        conn = connect(db_path)  # create and migrate before anything else
+        if isinstance(deps.clock, SimClock):
+            deps.clock.offset_days = load_offset(conn)  # the business date survives restarts
+        conn.close()
         worker = threading.Thread(target=run_forever, args=(db_path, deps, stop), daemon=True)
         if start_worker:
             worker.start()
@@ -126,6 +142,28 @@ def create_app(
             "policy_version": deps.policy.version,
             "sample_sender": f"buyer@{domain}",  # a customer on file, for the demo's samples
         }
+
+    @app.get("/api/clock")
+    def get_clock(conn=Depends(db)) -> dict:  # noqa: B008
+        return {"business_date": deps.clock.now().date().isoformat(),
+                "followups": followup_summary(conn)}  # fmt: skip
+
+    @app.post("/api/clock/advance")
+    def post_advance(body: AdvanceIn, conn=Depends(db)) -> dict:  # noqa: B008
+        """Days pass: the follow-up agent drafts follow-ups and expires old quotes."""
+        if not isinstance(deps.clock, SimClock):
+            raise HTTPException(409, "this server runs on real time")
+        return advance(conn, deps.clock, body.days)
+
+    @app.post("/api/quotes/{quote_id}/followup")
+    def post_followup(quote_id: str, body: FollowupIn, conn=Depends(db)) -> dict:  # noqa: B008
+        try:
+            position = decide_followup(
+                conn, quote_id, body.decision, body.role, deps.policy, deps.clock
+            )
+        except inbox.NotAllowed as exc:
+            raise HTTPException(403, str(exc)) from exc
+        return {"position": position}
 
     @app.post("/api/reprice")
     def post_reprice(body: RepriceIn, conn=Depends(db)) -> dict:  # noqa: B008

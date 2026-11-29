@@ -72,6 +72,7 @@ class QuoteDrafted(BaseModel):
     lines: list[dict[str, Any]]  # family, config, qty, unit cost, unit price
     total: float
     range_width: float = 1.0  # (P90 - P10) / P50 of the cost; 1.0 = no model range
+    valid_until: str | None = None  # ISO date the quoted prices hold until
     revision: dict[str, Any] | None = None  # set when this draft revises an open quote
     reply: str  # draft reply email
 
@@ -103,7 +104,33 @@ class EmailStaged(BaseModel):
     draft_position: int
 
 
+class ClockAdvanced(BaseModel):
+    days: int
+    business_date: str
+
+
+class FollowupDrafted(BaseModel):
+    quote_id: str
+    recipient: str
+    body: str
+    reason: str  # which rule made it due
+
+
+class FollowupDecided(BaseModel):
+    quote_id: str
+    decision: str  # "approved" | "rejected"
+
+
+class QuoteExpired(BaseModel):
+    quote_id: str
+    reason: str
+
+
 PAYLOADS: dict[str, type[BaseModel]] = {
+    "clock.advanced": ClockAdvanced,
+    "followup.drafted": FollowupDrafted,
+    "followup.decided": FollowupDecided,
+    "quote.expired": QuoteExpired,
     "email.received": EmailReceived,
     "run.started": RunStarted,
     "step.finished": StepFinished,

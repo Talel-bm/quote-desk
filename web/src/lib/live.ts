@@ -22,17 +22,17 @@ export function useLog(onEvent: (event: LogEvent) => void): boolean {
 }
 
 /** The inbox tabs, in order. "Done" holds approved and rejected quotes. */
-export const TABS = ['ready', 'needs_senior', 'flagged', 'done'] as const
+export const TABS = ['ready', 'needs_senior', 'flagged', 'followup', 'done'] as const
 export type Tab = (typeof TABS)[number]
 
 export function tabOf(bucket: Bucket): Tab | null {
-  if (bucket === 'approved' || bucket === 'rejected') return 'done'
+  if (bucket === 'approved' || bucket === 'rejected' || bucket === 'expired') return 'done'
   return bucket === 'pending' ? null : bucket
 }
 
 /** Inbox items per tab, newest first (pure: tested in lib.test.ts). */
 export function byTab(items: InboxItem[]): Record<Tab, InboxItem[]> {
-  const groups: Record<Tab, InboxItem[]> = { ready: [], needs_senior: [], flagged: [], done: [] }
+  const groups: Record<Tab, InboxItem[]> = { ready: [], needs_senior: [], flagged: [], followup: [], done: [] }
   for (const item of [...items].sort((a, b) => b.last_position - a.last_position)) {
     const tab = tabOf(item.bucket)
     if (tab) groups[tab].push(item)

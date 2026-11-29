@@ -1,7 +1,7 @@
 // Shapes returned by the API (src/quote_desk/api/main.py). Step 9 generates these from
 // the OpenAPI schema; for the skeleton they are written by hand.
 
-export type Bucket = 'pending' | 'ready' | 'needs_senior' | 'flagged' | 'approved' | 'rejected'
+export type Bucket = 'pending' | 'ready' | 'needs_senior' | 'flagged' | 'approved' | 'rejected' | 'followup' | 'expired'
 
 export type InboxItem = {
   quote_id: string
@@ -54,6 +54,9 @@ export type Quote = {
   policy?: { bucket: Bucket; rule_ids: string[]; reasons: string[]; flags: string[]; policy_version: string }
   history: { position: number; at: string; text: string }[]
   decision: 'approved' | 'rejected' | null
+  followup?: { status: string; body: string; reason: string }
+  expired?: boolean
+  valid_until?: string | null
   revision?: { quote_id: string; unit_price: number; cost_before: number; cost_after: number; margin_before: number; margin_after: number; reason: string } | null
   version: number
 }

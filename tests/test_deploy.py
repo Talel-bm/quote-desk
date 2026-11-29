@@ -24,7 +24,8 @@ def test_space_readme_header_and_stage(tmp_path):
     assert "app_port: 7860" in space_readme("")
     staged = stage(config.ROOT, tmp_path / "space")
     assert (tmp_path / "space" / "README.md").read_text(encoding="utf-8").startswith("---")
-    assert len(staged) == len(files_to_upload(config.ROOT)) + 1
+    assert len(staged) == len(files_to_upload(config.ROOT)) + 2  # + README, VERSION
+    assert (tmp_path / "space" / "VERSION").exists()
 
 
 def test_space_header_respects_hugging_face_limits():  # never again: upload refused

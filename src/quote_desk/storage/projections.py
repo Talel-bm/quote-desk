@@ -82,9 +82,9 @@ def quote_drafted(conn: sqlite3.Connection, event: StoredEvent) -> None:
             event.sim_at.isoformat(),
         ),
     )
-    fields = ("customer", "recipient", "lines", "total", "reply")
+    fields = ("customer", "recipient", "lines", "total", "reply", "valid_until")
     merge_quote_view(
-        conn, p["quote_id"], **{k: p[k] for k in fields}, run_id=event.run_id, decision=None
+        conn, p["quote_id"], **{k: p.get(k) for k in fields}, run_id=event.run_id, decision=None
     )
     add_history(conn, p["quote_id"], event, "Draft prepared by the quote agent")
 
@@ -141,6 +141,47 @@ def email_staged(conn: sqlite3.Connection, event: StoredEvent) -> None:
         event,
         f"Reply queued in the outbox for {event.payload['recipient']}",
     )
+
+
+@projector("followup.drafted")
+def followup_drafted(conn: sqlite3.Connection, event: StoredEvent) -> None:
+    p = event.payload
+    conn.execute(
+        "UPDATE inbox_items SET bucket = 'followup', last_position = ? WHERE quote_id = ?",
+        (event.position, p["quote_id"]),
+    )
+    merge_quote_view(conn, p["quote_id"], followup={"status": "pending", "body": p["body"],
+                                                    "reason": p["reason"]})  # fmt: skip
+    add_history(
+        conn, p["quote_id"], event, f"Follow-up drafted by the follow-up agent: {p['reason']}"
+    )
+
+
+@projector("followup.decided")
+def followup_decided(conn: sqlite3.Connection, event: StoredEvent) -> None:
+    p = event.payload
+    conn.execute(
+        "UPDATE inbox_items SET bucket = 'approved', last_position = ? WHERE quote_id = ?",
+        (event.position, p["quote_id"]),
+    )
+    row = conn.execute(
+        "SELECT data FROM quote_view WHERE quote_id = ?", (p["quote_id"],)
+    ).fetchone()
+    followup = json.loads(row["data"]).get("followup", {}) if row else {}
+    merge_quote_view(conn, p["quote_id"], followup=followup | {"status": p["decision"]})
+    word = "approved and queued" if p["decision"] == "approved" else "rejected"
+    add_history(conn, p["quote_id"], event, f"Follow-up {word} by {event.actor.split(':')[-1]}")
+
+
+@projector("quote.expired")
+def quote_expired(conn: sqlite3.Connection, event: StoredEvent) -> None:
+    p = event.payload
+    conn.execute(
+        "UPDATE inbox_items SET bucket = 'expired', last_position = ? WHERE quote_id = ?",
+        (event.position, p["quote_id"]),
+    )
+    merge_quote_view(conn, p["quote_id"], expired=True)
+    add_history(conn, p["quote_id"], event, f"Expired: {p['reason']}")
 
 
 def rebuild(conn: sqlite3.Connection) -> None:

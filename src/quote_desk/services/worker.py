@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from quote_desk import config
-from quote_desk.core.clock import SystemClock
+from quote_desk.core.clock import SimClock, SystemClock
 from quote_desk.core.quote import PricedLine
 from quote_desk.forge import registry
 from quote_desk.forge.serve import Pricer, price_with_model
@@ -77,7 +77,7 @@ def default_deps() -> Deps:
         history=read.cost_history(),
         prices=read.metal_prices(),
         find_customer=read.customer_by_domain,
-        clock=SystemClock(),
+        clock=SimClock(SystemClock()),  # the business date; the API loads its offset
         price=model_pricing(load_pricer()),
     )
 

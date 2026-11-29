@@ -4,7 +4,8 @@
 import { CheckCircle2, ShieldAlert } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { getRuns } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { advanceClock, getClock, getRuns } from '@/lib/api'
 import { useLog } from '@/lib/live'
 import type { Run } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -20,7 +21,10 @@ const STATUS: Record<string, string> = {
 export function ActivityPage() {
   const [runs, setRuns] = useState<Run[]>([])
   const [audit, setAudit] = useState<{ events: number; intact: boolean; first_bad_position: number | null } | null>(null)
+  const [clock, setClock] = useState<{ business_date: string; followups: { drafted: number; sent: number; rejected: number } } | null>(null)
+  const [last, setLast] = useState<{ kind: string; quote_id: string; reason: string }[] | null>(null)
   const refresh = useCallback(() => {
+    getClock().then(setClock)
     getRuns().then(setRuns)
     fetch('/api/audit').then((r) => r.json()).then(setAudit)
   }, [])
@@ -33,6 +37,33 @@ export function ActivityPage() {
         <h1 className="text-xl font-semibold">Activity</h1>
         <p className="text-sm text-muted-foreground">Every request the quote desk handled, and each step it took.</p>
       </div>
+      {clock && (
+        <div className="space-y-2 rounded-lg border p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Business date: <span className="font-medium">{clock.business_date}</span>
+            </span>
+            <Button size="sm" variant="outline" onClick={() => advanceClock(7).then((r) => { setLast(r.actions); refresh() })}>
+              A week passes
+            </Button>
+            <span className="text-muted-foreground">
+              Follow-ups drafted {clock.followups.drafted} · sent after approval {clock.followups.sent} · not sent{' '}
+              {clock.followups.rejected}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Simulated time. When days pass, the follow-up agent works on its own: a quote sent 7 days ago with no reply
+            gets a follow-up draft (a person approves it), and a quote past its validity date expires.
+          </p>
+          {last && (
+            <p className="text-xs">
+              {last.length === 0
+                ? 'Nothing was due.'
+                : last.map((a) => a.quote_id + ': ' + (a.kind === 'followup' ? 'follow-up drafted' : 'expired') + ' (' + a.reason + ')').join(' · ')}
+            </p>
+          )}
+        </div>
+      )}
       {audit && (
         <div className={cn('flex items-center gap-2 rounded-lg border p-3 text-sm', audit.intact ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50')}>
           {audit.intact ? <CheckCircle2 className="size-4 text-emerald-600" /> : <ShieldAlert className="size-4 text-rose-600" />}

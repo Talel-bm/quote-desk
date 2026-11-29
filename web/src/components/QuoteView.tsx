@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { CostEstimate, TrackRecord, useModelInfo } from '@/components/CostEstimate'
 import { Button } from '@/components/ui/button'
-import { ApiError, decide } from '@/lib/api'
+import { ApiError, decide, decideFollowup } from '@/lib/api'
 import type { Quote, QuoteLine } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { BUCKET_INFO, OPTION_LABEL, TONE, familyName, money } from '@/lib/words'
@@ -26,7 +26,8 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function StatusBanner({ quote }: { quote: Quote }) {
   const policy = quote.policy
   if (!policy) return null
-  const info = BUCKET_INFO[quote.decision ?? policy.bucket]
+  const state = quote.expired ? 'expired' : quote.followup?.status === 'pending' ? 'followup' : (quote.decision ?? policy.bucket)
+  const info = BUCKET_INFO[state]
   const why = [...policy.flags, ...policy.reasons]
   return (
     <div className={cn('rounded-lg border p-3', TONE[info.tone])}>
@@ -89,6 +90,42 @@ function DecisionBar({ quote, onDecided }: { quote: Quote; onDecided: () => void
           : `Approving puts the reply below in the outbox for ${quote.recipient}. Software never approves or sends on its own.`}
       </p>
       {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
+    </div>
+  )
+}
+
+function FollowupBar({ quote, onDecided }: { quote: Quote; onDecided: () => void }) {
+  const [role, setRole] = useState<'estimator' | 'senior'>('estimator')
+  const [error, setError] = useState('')
+  if (quote.followup?.status !== 'pending') return null
+  const act = async (decision: 'approved' | 'rejected') => {
+    setError('')
+    try {
+      await decideFollowup(quote.quote_id, decision, role)
+      onDecided()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e))
+    }
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/50 p-3">
+      <div className="text-sm font-semibold">Follow-up drafted by the follow-up agent</div>
+      <p className="text-xs text-muted-foreground">Why now: {quote.followup.reason}</p>
+      <pre className="whitespace-pre-wrap rounded-md border bg-background p-2 font-sans text-sm">{quote.followup.body}</pre>
+      <div className="flex flex-wrap items-center gap-3">
+        <select
+          className="rounded-md border bg-background px-2 py-1 text-sm"
+          value={role}
+          onChange={(e) => setRole(e.target.value as 'estimator' | 'senior')}
+          aria-label="Acting as"
+        >
+          <option value="estimator">Estimator</option>
+          <option value="senior">Senior estimator</option>
+        </select>
+        <Button onClick={() => act('approved')}>Approve and queue follow-up</Button>
+        <Button variant="outline" onClick={() => act('rejected')}>Do not send</Button>
+        {error && <span className="text-sm text-destructive">{error}</span>}
+      </div>
     </div>
   )
 }
@@ -186,6 +223,7 @@ export function QuoteView({ quote, onDecided }: { quote: Quote; onDecided: () =>
       )}
       <StatusBanner quote={quote} />
       <DecisionBar quote={quote} onDecided={onDecided} />
+      <FollowupBar quote={quote} onDecided={onDecided} />
 
       <Section title="What the customer asked for" hint="Read from the email. Dashed options were not stated: the reply asks for them.">
         <div className="space-y-3">

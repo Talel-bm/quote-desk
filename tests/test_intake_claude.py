@@ -111,7 +111,6 @@ def test_the_fake_still_needs_no_key():
     assert FakeLLM().name == "fake"
 
 
-
 def test_a_line_read_but_not_asked_for_counts_as_invented():  # audit 7a #3
     case = {"lines": [{"family": "transformer", "quantity": 2, "config": {"kva": 75.0}}]}
     read = RFQRequest.model_validate({"lines": [

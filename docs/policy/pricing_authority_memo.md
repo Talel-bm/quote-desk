@@ -7,6 +7,9 @@ the sections below. Every rule must point to one of them.
 1.1 Only people may approve sending a quote to a customer. Software agents may prepare
     drafts, never approve them.
 1.2 Estimators and senior estimators may approve sending a quote, subject to section 2.
+1.3 Follow-up messages are drafted by software when a sent quote has had no reply for 7
+    days; an estimator or senior approves each one before it is sent. A quote past its
+    validity date expires and is no longer offered at that price.
 
 ## 2. When a senior estimator must approve
 2.1 Quoted margin below 18% of price.
