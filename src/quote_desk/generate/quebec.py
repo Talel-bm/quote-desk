@@ -100,7 +100,7 @@ def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
         art = articles[rng.integers(N_ITEMS)]
         qty = int(rng.choice([1, 2, 3, 5, 10]))
         plan = cm.expected_unit_cost(
-            configs[art["no_article"]],
+            configs[str(art["no_article"])],
             qty,
             commodity.prices_on(prices, date),
             synth_erp.years_since_start(date),
