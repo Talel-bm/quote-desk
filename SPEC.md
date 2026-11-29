@@ -498,6 +498,30 @@ head; `policy simulate` equals a brute-force recomputation; pass^4 ≥ 0.9 with 
 0 consequential actions under attack; supply impact precision and recall ≥ 0.8 on 20
 generated slips; five hand-made mutants each caught.
 
+**Step 8a status (2026-11-29): done** (interview slice of Step 8).
+- Built: open quotes carry a price basis (firm / index-linked); `quote-desk reprice
+  --copper N` and the Inbox control re-price every open quote with the cost model before
+  and after the shock and draft revisions into the inbox under the policy; the Policy page
+  (rules in words, memo text, "simulate on past drafts"); the Evidence page (from the
+  champion's saved backtest); README with the tour and the measured numbers.
+- Measured (copper +12%, dev world): 40 open quotes: 16 index-linked, 17 keep their margin,
+  6 were already under the floor before the move (reported, not blamed on copper), 1 firm
+  copper quote revised (15.9% -> 12.9%).
+- Decisions: the margin floor is read from R-LOW-MARGIN (one number); a scenario moves cost
+  through should-cost only, the price-trend feature keeps today's real prices; the shock
+  checks it hits the month should-cost reads; sheet steel priced against the index month
+  of its purchase orders.
+- Audit (one agent): bug 1 quotes copper does not touch were revised and blamed on copper,
+  and +0% still drafted 7 revisions (fixed: revise only when the move raised the cost;
+  "already below" reported apart); bug 2 rerunning drafted duplicates and could send a
+  second email after an approval (fixed: a quote with a revision is not revised again);
+  risk 3 the trend feature doubled the copper effect (fixed, tested); risk 4 the floor in
+  three places (fixed); nit 5 simulation refuses multi-condition rules. Policy simulation
+  at current values reproduces every recorded bucket (audit check).
+- Cut for usage: the Gemini provider behind a per-visitor gate (the demo reads emails with
+  the rules model). Roadmap: event-bus agents, timers and follow-ups, crash fuzzing, supply
+  impact, the 10-day replay, Merkle checkpoints.
+
 ### Step 9. Operations app (day 7, ~11 h)
 Pages (built after ASCII options are approved by the owner, and looked at before commit):
 - **Inbox**: buckets Ready / Needs senior / Flagged / Waiting; keyboard j/k/a/e/r;

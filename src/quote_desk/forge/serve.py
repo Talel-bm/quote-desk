@@ -175,5 +175,7 @@ def price_part(
         "should_cost": sc["total"], "segment": (customer or {}).get("segment"),
         "customer_id": (customer or {}).get("customer_id"),
     }  # fmt: skip
-    costs = predict_costs(pricer.model, pd.DataFrame([row]), plan.prices).iloc[0]
+    # The price-trend feature always reads today's real prices: a scenario moves the cost
+    # through should-cost only, not by inventing a trend the model never saw (audit 8a R3).
+    costs = predict_costs(pricer.model, pd.DataFrame([row]), pricer.plan.prices).iloc[0]
     return {k: float(costs[k]) for k in ("p10", "p50", "p90")}

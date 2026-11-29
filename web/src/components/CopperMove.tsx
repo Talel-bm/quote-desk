@@ -44,9 +44,11 @@ export function CopperMove({ onDone }: { onDone: () => void }) {
       {result && (
         <p className="mt-2 text-muted-foreground">
           Checked {result.checked} open quotes: {result['index-linked']} are index-linked (metal is adjusted at shipment),{' '}
-          {result.keep} keep enough margin, and <span className="font-medium text-foreground">{result.revise}</span> firm
-          quote{result.revise === 1 ? '' : 's'} fell below the 18% floor: a revision is drafted for each, waiting below for
-          approval.
+          {result.keep} keep enough margin, {result['already below']} were already below the floor before the move
+          (not blamed on copper), {result['already revised']} already have a revision, and{' '}
+          <span className="font-medium text-foreground">{result.revise}</span> firm quote{result.revise === 1 ? '' : 's'} fell
+          below the {(result.floor * 100).toFixed(0)}% floor because of the move: a revision is drafted for each, waiting
+          below for approval.
         </p>
       )}
     </div>

@@ -19,14 +19,21 @@ from datetime import date
 from quote_desk.core.events import NewEvent
 from quote_desk.core.quote import Customer, PricedLine
 from quote_desk.forge.serve import Pricer, price_part
-from quote_desk.forge.should_cost import shock
+from quote_desk.forge.should_cost import known_prices, shock
 from quote_desk.foundation import read
 from quote_desk.products.families import catalog_config
 from quote_desk.services.rfq import Deps, finish, step
 from quote_desk.storage.db import transaction
-from quote_desk.storage.events import append
+from quote_desk.storage.events import append, read_stream
+from quote_desk.workforce.policy import Policy
 from quote_desk.workforce.quote import draft
 from quote_desk.workforce.reprice import OpenQuote, assess, summarize
+
+
+def margin_floor(policy: Policy) -> float:
+    """The margin floor is the policy's R-LOW-MARGIN threshold: one number, one place."""
+    rule = next(r for r in policy.rules if r.id == "R-LOW-MARGIN")
+    return float(rule.when[0].value)
 
 
 def run_number(conn: sqlite3.Connection) -> str:
@@ -54,7 +61,11 @@ def reprice(conn: sqlite3.Connection, deps: Deps, pricer: Pricer, copper_change:
         )
 
     t = time.perf_counter()
+    latest = str(pricer.plan.prices.index[-1])
+    if str(known_prices(pricer.plan, as_of).name) != latest:  # the shock must hit what is read
+        raise ValueError(f"should-cost on {as_of} does not read the latest month {latest}")
     shocked = shock(pricer.plan, "copper", copper_change)
+    floor = margin_floor(deps.policy)
     customers = read.table("customers").set_index("customer_id")
     results = []
     for q in read.table("open_quotes").itertuples():
@@ -71,11 +82,17 @@ def reprice(conn: sqlite3.Connection, deps: Deps, pricer: Pricer, copper_change:
             before["p50"],
             after["p50"],
         )
-        results.append((assess(quote), after, cust))
+        revised = any(
+            e.type == "quote.drafted" and e.payload.get("revision")
+            for e in read_stream(conn, f"quote:{q.quote_id}")
+        )
+        results.append((assess(quote, floor, already_revised=revised), after, cust))
     counts = summarize([r for r, _, _ in results])
     detail = (
         f"{counts['checked']} open quotes: {counts['index-linked']} index-linked, "
-        f"{counts['keep']} still above the floor, {counts['revise']} to revise"
+        f"{counts['keep']} still above the floor, {counts['already below']} already below "
+        f"it before the move, {counts['already revised']} already revised, "
+        f"{counts['revise']} to revise"
     )
     step(conn, run_id, "reprice", True, detail, t, clock)
 
@@ -142,6 +159,7 @@ def reprice(conn: sqlite3.Connection, deps: Deps, pricer: Pricer, copper_change:
     step(conn, run_id, "draft", True, f"{counts['revise']} revision(s) sent to the inbox", t, clock)
     finish(conn, run_id, "inbox", clock)
     return counts | {
+        "floor": floor,
         "run_id": run_id,
         "quotes": [
             {

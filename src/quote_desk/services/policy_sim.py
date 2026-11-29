@@ -40,8 +40,8 @@ def with_value(policy: Policy, rule_id: str, value: float) -> Policy:
     """A copy of the policy where one rule's threshold is `value`."""
     candidate = policy.model_copy(deep=True)
     rule = next((r for r in candidate.rules if r.id == rule_id), None)
-    if rule is None or not rule.when:
-        raise ValueError(f"{rule_id} has no threshold to change")
+    if rule is None or len(rule.when) != 1:
+        raise ValueError(f"{rule_id} has no single threshold to change")
     rule.when[0].value = value
     return candidate
 

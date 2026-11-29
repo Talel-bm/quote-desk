@@ -92,6 +92,9 @@ export type RepriceResult = {
   revise: number
   keep: number
   'index-linked': number
+  'already below': number
+  'already revised': number
+  floor: number
   quotes: { quote_id: string; action: string; reason: string; margin_before: number; margin_after: number }[]
 }
 

@@ -18,8 +18,9 @@ data is synthetic; copper and aluminum prices are real (World Bank Pink Sheet).
 4. Send the *Large order* (needs a senior: over $250,000) and the *Bank-detail change*
    (flagged: nobody can approve it here; verify by phone).
 5. **Inbox → "if copper moves 12%, re-check the open quotes"**: of 40 open quotes, the
-   index-linked ones are left alone and only the firm quotes that fall under the 18%
-   margin floor get a revision, each with its before and after.
+   index-linked ones are left alone, quotes copper does not touch are never blamed on it,
+   and only firm quotes whose margin the move pushes under the 18% floor get a revision,
+   with its before and after. Rerunning drafts no duplicates.
 6. **Policy** → try a margin floor of 25% on past drafts and see which quotes would
    change bucket. **Evidence** → how the cost model was tested.
 

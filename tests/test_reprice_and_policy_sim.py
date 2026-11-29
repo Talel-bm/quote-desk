@@ -33,7 +33,29 @@ def test_an_index_linked_quote_is_never_revised_even_if_its_margin_collapses():
 
 def test_summary_counts_every_quote_once():
     results = [assess(quote(after=a)) for a in (85.0, 80.0)] + [assess(quote(basis="x"))]
-    assert summarize(results) == {"checked": 3, "revise": 1, "keep": 1, "index-linked": 1}
+    counts = summarize(results)
+    assert {k: counts[k] for k in ("checked", "revise", "keep", "index-linked")} == {
+        "checked": 3,
+        "revise": 1,
+        "keep": 1,
+        "index-linked": 1,
+    }
+
+
+def test_a_quote_the_move_did_not_touch_is_never_blamed_on_it():  # audit 8a bug 1
+    untouched = assess(quote(before=90.0, after=90.0))  # an enclosure: margin 10% before and after
+    assert untouched.action == "already below" and "not affected" in untouched.reason
+
+
+def test_a_quote_already_revised_is_not_revised_again():  # audit 8a bug 2
+    assert assess(quote(after=85.0), already_revised=True).action == "already revised"
+
+
+def test_the_floor_comes_from_the_policy():  # audit 8a risk 4
+    from quote_desk.services.reprice import margin_floor
+
+    assert margin_floor(fake_deps().policy) == 0.18
+    assert assess(quote(after=80.0), floor=0.25).action == "revise"  # 20% < a 25% floor
 
 
 @pytest.fixture
@@ -87,12 +109,42 @@ def test_repricing_the_real_open_book(tmp_path):
 
     conn, deps = connect(tmp_path / "app.sqlite"), fake_deps()
     counts = reprice(conn, deps, load_pricer(), 0.12)
-    assert counts["checked"] == counts["revise"] + counts["keep"] + counts["index-linked"]
+    actions = ("revise", "keep", "index-linked", "already below", "already revised")
+    assert counts["checked"] == sum(counts[a] for a in actions)
     revised = {q["quote_id"] for q in counts["quotes"] if q["action"] == "revise"}
     assert {i["quote_id"] for i in inbox.inbox(conn)} == revised  # only revisions reach people
     for q in counts["quotes"]:
         if q["action"] == "index-linked":
             assert q["quote_id"] not in revised
-    no_move = reprice(conn, deps, load_pricer(), 0.0)  # copper unchanged: nothing to revise
-    assert no_move["revise"] == sum(q["margin_before"] < 0.18 for q in no_move["quotes"]
-                                    if q["action"] != "index-linked")  # fmt: skip
+    again = reprice(conn, deps, load_pricer(), 0.12)  # rerun: no duplicate revisions
+    assert again["revise"] == 0 and again["already revised"] == counts["revise"]
+    assert {i["quote_id"] for i in inbox.inbox(conn)} == revised
+
+
+@pytest.mark.skipif(not (config.MODELS_DIR / "registry.json").exists(), reason="no trained model")
+def test_no_copper_move_means_no_revision(tmp_path):  # audit 8a bug 1: +0% drafted 7
+    from quote_desk.services.reprice import reprice
+    from quote_desk.services.worker import load_pricer
+
+    conn, deps = connect(tmp_path / "app.sqlite"), fake_deps()
+    assert reprice(conn, deps, load_pricer(), 0.0)["revise"] == 0
+
+
+@pytest.mark.skipif(not (config.MODELS_DIR / "registry.json").exists(), reason="no trained model")
+def test_copper_moves_costs_through_should_cost_only():  # audit 8a risk 3
+    from quote_desk.forge.serve import price_part
+    from quote_desk.forge.should_cost import shock, should_cost
+    from quote_desk.foundation import read
+    from quote_desk.services.worker import load_pricer
+
+    pricer = load_pricer()
+    part = read.table("open_quotes")["part_number"].iloc[0]
+    rate = pricer.meta["facts"]["loaded_rate"]
+    shocked = shock(pricer.plan, "copper", 0.12)
+    sc_up = (
+        should_cost(shocked, part, config.AS_OF, rate)["total"]
+        / should_cost(pricer.plan, part, config.AS_OF, rate)["total"]
+    )
+    before = price_part(pricer, part, 2, None, config.AS_OF)["p50"]
+    after = price_part(pricer, part, 2, None, config.AS_OF, plan=shocked)["p50"]
+    assert after / before == pytest.approx(sc_up, rel=0.02)  # the model adds no trend effect
