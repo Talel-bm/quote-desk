@@ -34,6 +34,13 @@ export type QuoteLine = {
   missing: string[]
   method: string
   similar: SimilarJob[]
+  p10: number | null
+  p90: number | null
+  should_cost: { material?: number; labor?: number; total?: number }
+  drivers: [string, number][]
+  catalog_item: string | null
+  model_id: string | null
+  needs_estimator: string | null
 }
 
 export type Quote = {
@@ -62,4 +69,15 @@ export type LogEvent = {
   run_id: string | null
   sim_at: string
   payload: Record<string, unknown>
+}
+
+export type ModelInfo = {
+  model_id: string | null
+  n_test?: number
+  wape?: Record<string, number>
+  vs_estimators?: { gap: number; ci_low: number; ci_high: number }
+  coverage?: { value: number; ci: [number, number]; target: number }
+  median_relative_width?: number
+  verdict?: Record<string, boolean>
+  facts?: { as_of: string; rows: number; loaded_rate: number }
 }

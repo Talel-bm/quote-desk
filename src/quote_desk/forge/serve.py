@@ -67,7 +67,11 @@ def match_item(line: RFQLine, items: pd.DataFrame) -> tuple[pd.Series | None, bo
     stated = {k: v for k, v in line.config.items() if v is not None}
     exact = pool
     for key, value in stated.items():
-        exact = exact[[same(cell, value) for cell in exact[key]]]
+        if exact.empty:
+            break
+        # A boolean ROW mask: a plain list would select columns once it is empty.
+        mask = np.array([same(cell, value) for cell in exact[key]], dtype=bool)
+        exact = exact.loc[mask]
     if not exact.empty:
         return exact.iloc[0], True
     scores = [distance(line.config, row) for _, row in pool.iterrows()]

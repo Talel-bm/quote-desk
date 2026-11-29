@@ -32,8 +32,9 @@ RUN uv sync --frozen --no-dev
 COPY --chown=user data/raw ./data/raw
 COPY --chown=user policy ./policy
 COPY --chown=user docs/policy ./docs/policy
+COPY --chown=user evals ./evals
 # the data the app reads: same seed, same world, every build
-RUN uv run --no-sync quote-desk generate && uv run --no-sync quote-desk clean
+RUN uv run --no-sync quote-desk generate && uv run --no-sync quote-desk clean \n    && uv run --no-sync quote-desk forge-train
 COPY --chown=user --from=web /web/dist ./web/dist
 ENV PATH=/app/.venv/bin:$PATH \
     HOST=0.0.0.0 \

@@ -4,6 +4,7 @@
 
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import { CostEstimate, TrackRecord, useModelInfo } from '@/components/CostEstimate'
 import { Button } from '@/components/ui/button'
 import { ApiError, decide } from '@/lib/api'
 import type { Quote, QuoteLine } from '@/lib/types'
@@ -117,13 +118,13 @@ function Estimate({ line }: { line: QuoteLine }) {
     <div className="text-xs">
       <button className="flex items-center gap-1 text-primary" onClick={() => setOpen(!open)}>
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        How the cost was estimated
+        Similar past jobs
       </button>
       {open && (
         <div className="mt-2 space-y-2 rounded-md border p-2">
           <p className="text-muted-foreground">
-            Baseline method: take the most similar past job and move its material cost to today's metal price. A trained
-            model with a cost range replaces this in Step 6.
+            The closest jobs in the history, with their material cost moved to today’s metal price: a check an
+            estimator can do by eye.
           </p>
           <table className="w-full">
             <thead className="text-left text-muted-foreground">
@@ -139,7 +140,7 @@ function Estimate({ line }: { line: QuoteLine }) {
                 <tr key={job.job_id} className={cn('border-t', i === 0 && 'font-medium')}>
                   <td className="py-1">
                     {job.description}
-                    {i === 0 && <span className="ml-1 text-primary">(used)</span>}
+                    {i === 0 && <span className="ml-1 text-primary">(closest)</span>}
                   </td>
                   <td>{job.quote_date.slice(0, 7)}</td>
                   <td className="text-right tabular-nums">{money(job.actual_unit_cost)}</td>
@@ -155,6 +156,7 @@ function Estimate({ line }: { line: QuoteLine }) {
 }
 
 export function QuoteView({ quote, onDecided }: { quote: Quote; onDecided: () => void }) {
+  const model = useModelInfo()
   const cost = quote.lines.reduce((sum, l) => sum + l.qty * l.unit_cost, 0)
   const margin = quote.total ? (quote.total - cost) / quote.total : 0
   return (
@@ -188,13 +190,25 @@ export function QuoteView({ quote, onDecided }: { quote: Quote; onDecided: () =>
         </div>
       </Section>
 
-      <Section title="Price" hint="Unit price = estimated cost ÷ (1 − target margin for this customer's segment).">
+      <Section
+        title="Cost estimate"
+        hint="The expected cost per unit and the range it will most likely fall in (80% of past actual costs did)."
+      >
+        <div className="space-y-3">
+          {quote.lines.map((line, i) => (
+            <CostEstimate key={i} line={line} />
+          ))}
+          <TrackRecord info={model} />
+        </div>
+      </Section>
+
+      <Section title="Price" hint="Unit price = expected cost ÷ (1 − target margin for this customer's segment).">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground">
             <tr>
               <th className="font-normal">Line</th>
               <th className="text-right font-normal">Qty</th>
-              <th className="text-right font-normal">Est. unit cost</th>
+              <th className="text-right font-normal">Expected unit cost</th>
               <th className="text-right font-normal">Unit price</th>
               <th className="text-right font-normal">Line total</th>
             </tr>

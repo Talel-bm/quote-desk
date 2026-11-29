@@ -30,6 +30,7 @@ UPLOAD = (
     "data/raw/*",
     "policy/*.yaml",
     "docs/policy/*.md",
+    "evals/*.yaml",
     "web/package.json",
     "web/package-lock.json",
     "web/index.html",

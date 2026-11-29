@@ -233,3 +233,22 @@ def test_a_request_matches_the_exact_catalog_item_or_the_closest_size():
         RFQLine(family="transformer", quantity=1, config={"kva": 100.0, "primary_v": 480}), items
     )
     assert close["part_number"] == "TX-75" and not is_exact
+
+
+def test_no_exact_match_falls_back_to_the_closest_item():  # never again: KeyError 'winding'
+    items = pd.DataFrame(
+        {
+            "part_number": ["TX-1", "TX-2"],
+            "product_family": ["transformer"] * 2,
+            "kva": [1000.0, 750.0],
+            "primary_v": [480.0, 4160.0],
+            "winding": ["aluminum", "copper"],
+        }
+    )
+    line = RFQLine(
+        family="transformer",
+        quantity=12,
+        config={"kva": 1000.0, "primary_v": 4160, "winding": "copper"},  # no exact item
+    )
+    item, exact = match_item(line, items)
+    assert not exact and item["part_number"] in {"TX-1", "TX-2"}
