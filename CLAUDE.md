@@ -4,7 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Steps 0 (scaffold), 1 (generate) and 2 (foundation v1) are done. **`SPEC.md` v3 is the source of truth**: a two-plant group (North + acquired Québec), five families, a day-by-day world simulator with a sealed answer key, and build Steps 3-10 (one per day, 2026-11-25 to 2026-12-01; interview 2026-12-02). Design: `docs/architecture.md` (layers, dependency rules, stores, runtime, testing, threat model) and ADRs 0001-0016 in `docs/adr/`. Target packages (`core/ connectors/ products/ storage/ services/ evals/`, `web/`) are added as steps need them. `README.md` is still empty. Update this file as real modules are added.
+**`SPEC.md` v3 is the source of truth** (the owner sometimes calls it "v2"); each built step has a dated **status block** in SPEC.md with decisions, measured numbers, audit table and known limits: read the relevant one before touching that area. Design: `docs/architecture.md` and ADRs 0001-0016 in `docs/adr/`.
+
+Done (all merged to `main`, deployed at https://tbm99-quote-desk.hf.space): Steps 0-2 (scaffold, generate, foundation v1), **3** (engineering base, event log, thin end-to-end app), **4a** (acquired Québec plant as an Excel source, onboarded and scored), **6a** (cost model: should-cost + LightGBM ratio quantiles + conformal ranges, pre-registered backtest), **7a** (Claude Haiku 5.5 reads RFQs; held-out eval), **8a** (copper repricing, policy page + simulation, evidence page), **8b-lite** (follow-up agent on a simulated business clock). The interview (2026-12-02) cut is done; **the owner's goal now is to finish the whole spec**, not to stop.
+
+**Next: Step 4b** (plan shown to the owner, awaiting go): suppliers (~12, hidden on-time rate / slip size / price spread, 2-3 per purchased component), purchase orders per won job (order, promised, received; slips, only some announced as a date change = silent slips), weekly capacity per work center (winding, core, assembly, test, paint/fab: hour buckets, FIFO by win date, a job starts when its parts arrived, load > 100% -> overtime then backlog) so ship dates and shop load come OUT of the queue; new ERP tables `suppliers`, `purchase_orders` (history + open), `work_centers`, promised date on jobs, a little planted mess; truth file (true arrivals, slip causes, queue waits; evals only); extend the North contract; re-run forge-train and the pre-registered backtest (numbers will move: re-measure honestly) and `world check`-style bands (supplier on-time 80-95%, lead-time order by family, backlog features beat a family median for lead time). Open decision: weekly hour buckets (recommended) vs SimPy (new dependency). After 4b: 4c three new families -> 4d real series + full error ledger + world check -> 4e day-by-day engine with causes and `world advance` -> Step 5 Foundation v2 -> 6b+ (lead time, win model, cold start) -> 7b+ -> 8c+ (event-bus agents, supply impact, 10-day replay) -> 9 remaining pages -> 10 sealed world.
+
+Private, git-ignored: `SPEC.private.md`, `research.private/` (research reports, `00_mapping.md`, `INTERVIEW_PREP.md`).
+
+Space: paid cpu-upgrade, sleeps after 1 h. Deploy = `uv run python -m quote_desk.deploy.space --stage <scratch dir>` then `uvx --from huggingface_hub hf upload TBM99/quote-desk <dir> . --repo-type space` (stop any local `quote-desk serve` first: it locks the .exe). The Space needs the owner to add an `ANTHROPIC_API_KEY` secret (not yet done when last checked: provider showed `fake`); never upload the key yourself. Locally `.env` has the key and `LLM_PROVIDER=claude`.
 
 ## How each step is run (owner-approved; adapted from the owner's CoverageCheck project)
 
@@ -41,6 +49,15 @@ Private, git-ignored: `SPEC.private.md` (original v1 spec), `research.private/` 
 - Report (`quality_report.md`): plain-language summary + safeguards table first, technical detail after.
 - New data flow (`foundation/cli.py`): profile → `draft_contract.py` guesses keys, types (tolerating ~5% bad values), and links (≥70% of values found), leaving TODOs for business rules → `load_contract_file()` executes a contract `.py` file (only load reviewed files). Outputs go to `data/generated/<source name>/`. On the ERP the draft recovers all hand-written keys and links.
 
+## Practical lessons from building Steps 3-8b (keep doing these)
+
+- **Escaping trap (Windows Git Bash):** inline `python - <<'PY'` / heredocs here turn `\n` inside Python strings into real newlines and sometimes fail to parse. For edits containing `\n`, regexes or apostrophes, use the Edit tool, or write a script file with the Write tool and run it. Never write a literal `\n` into a Dockerfile (it broke the Space build once; `tests/test_deploy.py` guards it).
+- **Pipes hide failures:** `pytest ... | tail -1 && git commit` commits even when tests fail. Read the test line before committing.
+- **One audit agent per step** (owner rule), with a tight brief: scope files, the owner's decisions not to re-argue, a tool-call budget, "verify every claim, ranked list with file:line". Reproduce each finding before fixing; add a never-again test; record fixed / recorded / accepted in the step's SPEC status block. Audits found real bugs every step.
+- After each generator change: `quote-desk generate && clean && forge-train` (and `onboard-quebec`), then re-check that the pre-registered pass rules still hold.
+- Every UI number comes from an API or a generated file; never type numbers into TSX. README numbers must match `/api/model` / `evals/results` (check before committing).
+- Stop any local `quote-desk serve` before `uv` commands that rebuild the package (Windows locks `quote-desk.exe`).
+
 ## Git workflow
 
 Repo is public (github.com/Talel-bm/quote-desk). One branch per SPEC step (`step-N-<name>`), small commits, then `git merge --no-ff` into `main` and push. Never squash-merge (keeps daily commits on the contribution graph) and never force-push. `SPEC.private.md` is git-ignored; don't name the target company in tracked files.
@@ -63,6 +80,7 @@ uv run quote-desk forge-backtest   # the pre-registered backtest as JSON
 uv run quote-desk forge-oracle     # evals: model vs the generator's oracles
 uv run quote-desk reprice --copper 12   # re-check open quotes after a copper move
 uv run quote-desk onboard-quebec   # evals: generate the acquired plant's Excel export, onboard it, score it
+uv run quote-desk eval-intake      # evals: rules vs Claude Haiku on generated RFQs (dev + frozen held-out); writes evals/results/intake_eval.json (committed). Costs ~1 cent: live API calls
 uv run quote-desk serve            # API + web app (HOST/PORT); build web/ first: cd web && npm run build
 uv run quote-desk fetch-commodities   # one-time refresh of real metal prices (needs internet)
 uv run pytest                # run all tests

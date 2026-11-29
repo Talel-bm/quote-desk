@@ -300,6 +300,22 @@ cpu-upgrade: free Docker Spaces now need PRO; sleeps after 1 h idle).
   | N8 anyone on the public Space can act as a senior | **accepted for the demo** (no login, stated on the About page) |
 
 ### Step 4. World v2 (day 2, ~12 h)
+
+**Split after the interview cut (2026-11-30):** 4a (done: Québec Excel source) ->
+**4b** suppliers, purchase orders and weekly capacity per work center (lead times and
+shop load come out of the queue; unlocks 6b lead time and 8c supply impact) -> **4c**
+panelboards, switchboards, control panels (unlocks multi-family Forge and cold start) ->
+**4d** the real series of 1.4, the full error ledger and `world check` (unlocks
+per-error-kind Foundation scores) -> **4e** the day-by-day engine with causes linked to
+effects, scenarios and `world advance` (unlocks the 10-day replay). 4b plan: ~12
+suppliers with hidden on-time rate / slip size / price spread, 2-3 per purchased
+component; a PO per BOM line of each won job (order, promised, received; only some slips
+announced as a date change); 5 work centers with weekly hour buckets, FIFO by win date,
+a job starts when its parts arrived, load > 100% -> overtime (labor x1.5) up to a cap,
+then backlog; new tables `suppliers`, `purchase_orders`, `work_centers` + promised date
+on jobs; truth: true arrivals, slip causes, queue waits; the North contract extended;
+cost model re-trained and the pre-registered backtest re-run (numbers move, reported).
+Open decision for the owner: weekly buckets (recommended, no new dependency) vs SimPy.
 Modules under `generate/world/` (`engine`, `market`, `supply`, `shop`, `scenario`),
 `generate/families/*` (config sampler, BOM rule, routing rule; same three functions each),
 `generate/emit/` (`erp_north`, `exports_qc`, `edi`, `documents`), `generate/mess/`,
