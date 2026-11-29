@@ -1,0 +1,226 @@
+"""The HTTP layer: JSON endpoints, a live event stream, and the built React app.
+
+    uv run quote-desk serve          # http://127.0.0.1:8000  (HOST / PORT to change)
+
+    POST /api/rfq                    an email in -> 202 {run_id}; processed in the background
+    GET  /api/inbox                  drafted quotes and their bucket
+    GET  /api/quotes/{id}            everything the quote page shows, and its version
+    POST /api/quotes/{id}/decide     approve / reject (403 if the policy forbids, 409 if stale)
+    GET  /api/runs                   recent runs with their steps
+    GET  /api/outbox                 approved replies waiting to be sent
+    GET  /api/stream                 server-sent events: every new event in the log, live
+    GET  /api/audit                  verify the hash chain
+
+One process, one port: uvicorn serves the API and `web/dist`, and runs the background
+worker in a thread (ADR 5, ADR 10). The routes only call `services`; no logic lives here.
+"""
+
+import asyncio
+import json
+import os
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.sse import EventSourceResponse, ServerSentEvent
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Scope
+
+from quote_desk import config
+from quote_desk.services import inbox
+from quote_desk.services.rfq import Deps, submit_rfq
+from quote_desk.services.worker import default_deps, run_forever
+from quote_desk.storage.db import connect
+from quote_desk.storage.events import ConcurrencyError, read_after, verify_chain
+
+POLL_SECONDS = 0.3  # how often the live stream checks the log for new events
+DIST = config.ROOT / "web" / "dist"
+
+
+class RFQIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sender: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    subject: str = Field(default="", max_length=200)
+    body: str = Field(min_length=3, max_length=20_000)
+
+
+class DecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approved", "rejected"]
+    role: Literal["estimator", "senior"]  # who is acting (no login in the demo)
+    reason: str = Field(default="", max_length=500)
+    expected_version: int  # the version on screen: a stale screen cannot decide
+
+
+class SpaFiles(StaticFiles):
+    """The built React app; an unknown non-API path gets index.html, so the app's own
+    routes survive a page reload (same as CoverageCheck)."""
+
+    async def get_response(self, path: str, scope: Scope):  # noqa: ANN201
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as missing:
+            if missing.status_code != 404 or path.startswith("api"):
+                raise
+            return await super().get_response("index.html", scope)
+
+
+def create_app(
+    db_path: Path,
+    make_deps: Callable[[], Deps] = default_deps,
+    dist: Path | None = DIST,
+    start_worker: bool = True,
+) -> FastAPI:
+    """Build the app. Tests pass a temporary database, fake deps and no worker thread."""
+    deps = make_deps()
+    stop = threading.Event()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        connect(db_path).close()  # create and migrate before anything else
+        worker = threading.Thread(target=run_forever, args=(db_path, deps, stop), daemon=True)
+        if start_worker:
+            worker.start()
+        yield
+        stop.set()
+
+    app = FastAPI(title="QuoteDesk", lifespan=lifespan)
+    app.state.deps = deps
+
+    def db() -> Iterator:  # one connection per request
+        conn = connect(db_path)
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    @app.get("/api/info")
+    def info() -> dict:
+        domains = deps.history.get("email_domain")
+        domain = str(domains.dropna().iloc[0]) if domains is not None else "acme.com"
+        return {
+            "provider": deps.llm.name,
+            "policy_version": deps.policy.version,
+            "sample_sender": f"buyer@{domain}",  # a customer on file, for the demo's samples
+        }
+
+    @app.post("/api/rfq", status_code=202)
+    def post_rfq(rfq: RFQIn, conn=Depends(db)) -> dict:  # noqa: B008
+        return {"run_id": submit_rfq(conn, rfq.sender, rfq.subject, rfq.body, deps.clock)}
+
+    @app.get("/api/inbox")
+    def get_inbox(conn=Depends(db)) -> list[dict]:  # noqa: B008
+        return inbox.inbox(conn)
+
+    @app.get("/api/quotes/{quote_id}")
+    def get_quote(quote_id: str, conn=Depends(db)) -> dict:  # noqa: B008
+        row = conn.execute("SELECT data FROM quote_view WHERE quote_id = ?", (quote_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, f"no quote {quote_id}")
+        return json.loads(row["data"]) | {"version": inbox.version(conn, quote_id)}
+
+    @app.post("/api/quotes/{quote_id}/decide")
+    def decide(quote_id: str, body: DecisionIn, conn=Depends(db)) -> dict:  # noqa: B008
+        try:
+            position = inbox.decide_quote(
+                conn,
+                quote_id,
+                body.decision,
+                body.role,
+                deps.policy,
+                deps.clock,
+                expected_version=body.expected_version,
+                reason=body.reason,
+            )
+        except inbox.NotAllowed as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except inbox.AlreadyDecided as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ConcurrencyError as exc:
+            raise HTTPException(409, "this quote changed since you opened it; reload") from exc
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return {"position": position}
+
+    @app.get("/api/runs")
+    def get_runs(conn=Depends(db)) -> list[dict]:  # noqa: B008
+        runs = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM runs ORDER BY started_at DESC, run_id DESC LIMIT 50"
+            )
+        ]
+        for run in runs:
+            run["steps"] = [
+                dict(s)
+                for s in conn.execute(
+                    "SELECT step, ok, detail, seconds FROM run_steps WHERE run_id = ?"
+                    " ORDER BY position",
+                    (run["run_id"],),
+                )
+            ]
+        return runs
+
+    @app.get("/api/outbox")
+    def get_outbox(conn=Depends(db)) -> list[dict]:  # noqa: B008
+        return inbox.outbox(conn)
+
+    @app.get("/api/audit")
+    def audit(conn=Depends(db)) -> dict:  # noqa: B008
+        bad = verify_chain(conn)
+        count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        return {"events": count, "intact": bad is None, "first_bad_position": bad}
+
+    @app.get("/api/stream", response_class=EventSourceResponse)
+    async def stream(
+        after: int = 0, last_event_id: str | None = Header(default=None)
+    ) -> AsyncIterator[ServerSentEvent]:
+        """Every event after `after` (-1: from now on; or the browser's Last-Event-ID on
+        reconnect), then
+        new ones as they are written. The database is the truth: a reconnecting client
+        resumes exactly where it stopped, with nothing missed or repeated."""
+        position = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
+        conn = connect(db_path)
+        if position < 0:  # after=-1: only events written from now on
+            position = conn.execute("SELECT COALESCE(MAX(position), 0) FROM events").fetchone()[0]
+        try:
+            while True:
+                for event in read_after(conn, position):
+                    position = event.position
+                    yield ServerSentEvent(
+                        id=str(event.position),
+                        event="log",
+                        data=event.model_dump(
+                            mode="json",
+                            include={
+                                "position",
+                                "stream",
+                                "type",
+                                "actor",
+                                "run_id",
+                                "sim_at",
+                                "payload",
+                            },
+                        ),
+                    )
+                await asyncio.sleep(POLL_SECONDS)
+        finally:
+            conn.close()
+
+    if dist and dist.is_dir():
+        app.mount("/", SpaFiles(directory=dist, html=True), name="web")
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    app = create_app(config.APP_DB)
+    uvicorn.run(
+        app, host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 8000))
+    )

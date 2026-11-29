@@ -1,0 +1,11 @@
+# The Space only gets what quote_desk.deploy.space stages; this guards a local
+# `docker build .` too (never send secrets, caches, generated data or local builds).
+.env*
+.venv
+.git
+**/__pycache__
+**/node_modules
+web/dist
+data/generated
+research.private
+SPEC.private.md

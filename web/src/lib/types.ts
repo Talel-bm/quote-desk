@@ -1,0 +1,65 @@
+// Shapes returned by the API (src/quote_desk/api/main.py). Step 9 generates these from
+// the OpenAPI schema; for the skeleton they are written by hand.
+
+export type Bucket = 'pending' | 'ready' | 'needs_senior' | 'flagged' | 'approved' | 'rejected'
+
+export type InboxItem = {
+  quote_id: string
+  run_id: string | null
+  customer: string
+  summary: string
+  total: number
+  bucket: Bucket
+  rule_ids: string[]
+  reasons: string[]
+  last_position: number
+  created_at: string | null
+}
+
+export type SimilarJob = {
+  job_id: string
+  description: string
+  quote_date: string
+  actual_unit_cost: number
+  adjusted_unit_cost: number
+}
+
+export type QuoteLine = {
+  family: string
+  qty: number
+  config: Record<string, string | number | null>
+  description: string
+  unit_cost: number
+  unit_price: number
+  missing: string[]
+  method: string
+  similar: SimilarJob[]
+}
+
+export type Quote = {
+  quote_id: string
+  customer: string
+  recipient: string
+  run_id: string
+  lines: QuoteLine[]
+  total: number
+  reply: string
+  policy?: { bucket: Bucket; rule_ids: string[]; reasons: string[]; flags: string[]; policy_version: string }
+  history: { position: number; at: string; text: string }[]
+  decision: 'approved' | 'rejected' | null
+  version: number
+}
+
+export type RunStep = { step: string; ok: number; detail: string; seconds: number }
+
+export type Run = { run_id: string; stream: string; status: string; started_at: string; steps: RunStep[] }
+
+export type LogEvent = {
+  position: number
+  stream: string
+  type: string
+  actor: string
+  run_id: string | null
+  sim_at: string
+  payload: Record<string, unknown>
+}
