@@ -41,7 +41,7 @@ def range_width(priced: list[PricedLine]) -> float:
     """
     if any(line.p10 is None or line.p90 is None or line.needs_estimator for line in priced):
         return 1.0
-    spread = sum((line.p90 - line.p10) * line.quantity for line in priced)  # type: ignore[operator]
+    spread = sum((float(line.p90 or 0) - float(line.p10 or 0)) * line.quantity for line in priced)
     middle = sum(line.unit_cost * line.quantity for line in priced)
     return round(spread / middle, 4)
 
