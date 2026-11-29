@@ -46,6 +46,13 @@ FEATURE_NAMES = {  # model features in plain words, for the "what moved the esti
 }
 
 
+def feature_label(name: str) -> str:
+    """A model feature in plain words; backlog columns name their work center."""
+    if name.startswith("backlog_"):
+        return f"shop backlog ({name.removeprefix('backlog_')})"
+    return FEATURE_NAMES.get(name, name)
+
+
 @dataclass
 class Pricer:
     """Everything needed to price lines with the model, loaded once."""
@@ -57,6 +64,11 @@ class Pricer:
     items: pd.DataFrame  # the catalog (finished items)
     history: pd.DataFrame  # cleaned cost history, for similar jobs and the fallback
     metal_prices: pd.DataFrame  # long format, for the fallback baseline
+
+
+def backlog_on(plan: Planning, as_of: str) -> dict[str, float]:
+    """The shop's open backlog on the business date (empty if the plan has none)."""
+    return plan.backlog.on(as_of) if plan.backlog is not None else {}
 
 
 def match_item(line: RFQLine, items: pd.DataFrame) -> tuple[pd.Series | None, bool]:
@@ -118,17 +130,21 @@ def price_with_model(
 
     rate = pricer.meta["facts"]["loaded_rate"]
     sc = should_cost(pricer.plan, str(item["part_number"]), as_of, rate)
-    row = {col: item.get(col) for col in OPTION_COLUMNS} | {
-        "product_family": line.family,
-        "part_number": item["part_number"],
-        "quantity": line.quantity,
-        "quote_date": as_of,
-        "sc_material": sc["material"],
-        "sc_labor": sc["labor"],
-        "should_cost": sc["total"],
-        "segment": (customer or {}).get("segment"),
-        "customer_id": (customer or {}).get("customer_id"),
-    }
+    row = (
+        {col: item.get(col) for col in OPTION_COLUMNS}
+        | {
+            "product_family": line.family,
+            "part_number": item["part_number"],
+            "quantity": line.quantity,
+            "quote_date": as_of,
+            "sc_material": sc["material"],
+            "sc_labor": sc["labor"],
+            "should_cost": sc["total"],
+            "segment": (customer or {}).get("segment"),
+            "customer_id": (customer or {}).get("customer_id"),
+        }
+        | backlog_on(pricer.plan, as_of)
+    )
     df = pd.DataFrame([row])
     costs = predict_costs(pricer.model, df, pricer.plan.prices).iloc[0]
     drivers = pricer.model.factors(features(df, pricer.plan.prices))[0]
@@ -145,9 +161,7 @@ def price_with_model(
         p90=round(float(costs["p90"]), 2),
         should_cost={k: round(v, 2) for k, v in sc.items()},
         drivers=[
-            (FEATURE_NAMES.get(n, n), f)
-            for n, f in drivers
-            if not math.isclose(f, 1.0, abs_tol=0.005)
+            (feature_label(n), f) for n, f in drivers if not math.isclose(f, 1.0, abs_tol=0.005)
         ],
         catalog_item=str(item["part_number"]) + ("" if exact else " (closest catalog item)"),
         model_id=pricer.meta["model_id"],
@@ -174,7 +188,7 @@ def price_part(
         "quote_date": as_of, "sc_material": sc["material"], "sc_labor": sc["labor"],
         "should_cost": sc["total"], "segment": (customer or {}).get("segment"),
         "customer_id": (customer or {}).get("customer_id"),
-    }  # fmt: skip
+    } | backlog_on(pricer.plan, as_of)  # fmt: skip
     # The price-trend feature always reads today's real prices: a scenario moves the cost
     # through should-cost only, not by inventing a trend the model never saw (audit 8a R3).
     costs = predict_costs(pricer.model, pd.DataFrame([row]), pricer.plan.prices).iloc[0]

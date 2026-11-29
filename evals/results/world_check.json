@@ -1,0 +1,347 @@
+[
+  {
+    "context": {
+      "hit_rate": 0.498,
+      "late_causes": {
+        "late parts": 87,
+        "late parts and shop backlog": 58,
+        "on time": 957,
+        "shop backlog": 392
+      },
+      "load_mean": {
+        "WC-ASSY": 0.899,
+        "WC-CORE": 0.937,
+        "WC-FAB": 0.681,
+        "WC-TEST": 0.863,
+        "WC-WIND": 0.953
+      },
+      "load_p90": {
+        "WC-ASSY": 1.25,
+        "WC-CORE": 1.25,
+        "WC-FAB": 1.25,
+        "WC-TEST": 1.25,
+        "WC-WIND": 1.25
+      },
+      "loss_making_won": 0.23108952116585704,
+      "median_lead_days": {
+        "enclosure": 21.0,
+        "transformer": 51.0
+      },
+      "shipped_by_promise": 0.6426092990978487,
+      "weeks_over_100pct": {
+        "WC-ASSY": 0.565,
+        "WC-CORE": 0.649,
+        "WC-FAB": 0.227,
+        "WC-TEST": 0.526,
+        "WC-WIND": 0.649
+      }
+    },
+    "invariants": {
+      "no_work_before_parts": true,
+      "order_after_quote": true,
+      "po_ids_exist": true,
+      "received_after_ordered": true,
+      "ship_after_order": true
+    },
+    "leadtime": {
+      "gain": 0.22111357534730203,
+      "mae_family_median": 20.88382687927107,
+      "mae_lightgbm": 16.266129251061354,
+      "n_test": 439,
+      "n_train": 1002
+    },
+    "pass": {
+      "invariants": true,
+      "lead_time_order": true,
+      "leadtime_learnability": true,
+      "supplier_on_time": true
+    },
+    "seed": 42,
+    "supplier": {
+      "disruption_lines": 13,
+      "n": 4699,
+      "per_supplier": {
+        "S101": {
+          "n": 163,
+          "on_time": 0.939
+        },
+        "S102": {
+          "n": 47,
+          "on_time": 0.851
+        },
+        "S103": {
+          "n": 63,
+          "on_time": 0.905
+        },
+        "S104": {
+          "n": 341,
+          "on_time": 0.827
+        },
+        "S105": {
+          "n": 244,
+          "on_time": 0.857
+        },
+        "S106": {
+          "n": 505,
+          "on_time": 0.816
+        },
+        "S107": {
+          "n": 176,
+          "on_time": 0.892
+        },
+        "S108": {
+          "n": 179,
+          "on_time": 0.86
+        },
+        "S109": {
+          "n": 896,
+          "on_time": 0.867
+        },
+        "S110": {
+          "n": 591,
+          "on_time": 0.893
+        },
+        "S111": {
+          "n": 908,
+          "on_time": 0.858
+        },
+        "S112": {
+          "n": 586,
+          "on_time": 0.913
+        }
+      },
+      "pooled": 0.8689082783570973,
+      "silent_share_of_slips": 0.5505443234836703
+    }
+  },
+  {
+    "context": {
+      "hit_rate": 0.5366666666666666,
+      "late_causes": {
+        "late parts": 94,
+        "late parts and shop backlog": 141,
+        "on time": 671,
+        "shop backlog": 704
+      },
+      "load_mean": {
+        "WC-ASSY": 0.989,
+        "WC-CORE": 0.939,
+        "WC-FAB": 0.794,
+        "WC-TEST": 0.918,
+        "WC-WIND": 0.978
+      },
+      "load_p90": {
+        "WC-ASSY": 1.25,
+        "WC-CORE": 1.25,
+        "WC-FAB": 1.25,
+        "WC-TEST": 1.25,
+        "WC-WIND": 1.25
+      },
+      "loss_making_won": 0.15368991198375084,
+      "median_lead_days": {
+        "enclosure": 27.0,
+        "transformer": 61.0
+      },
+      "shipped_by_promise": 0.45429925524712256,
+      "weeks_over_100pct": {
+        "WC-ASSY": 0.688,
+        "WC-CORE": 0.591,
+        "WC-FAB": 0.364,
+        "WC-TEST": 0.584,
+        "WC-WIND": 0.643
+      }
+    },
+    "invariants": {
+      "no_work_before_parts": true,
+      "order_after_quote": true,
+      "po_ids_exist": true,
+      "received_after_ordered": true,
+      "ship_after_order": true
+    },
+    "leadtime": {
+      "gain": 0.037143216404179835,
+      "mae_family_median": 16.145124716553287,
+      "mae_lightgbm": 15.545442855333876,
+      "n_test": 441,
+      "n_train": 1036
+    },
+    "pass": {
+      "invariants": true,
+      "lead_time_order": true,
+      "leadtime_learnability": false,
+      "supplier_on_time": true
+    },
+    "seed": 7,
+    "supplier": {
+      "disruption_lines": 12,
+      "n": 5186,
+      "per_supplier": {
+        "S101": {
+          "n": 259,
+          "on_time": 0.911
+        },
+        "S102": {
+          "n": 81,
+          "on_time": 0.938
+        },
+        "S103": {
+          "n": 83,
+          "on_time": 0.867
+        },
+        "S104": {
+          "n": 361,
+          "on_time": 0.842
+        },
+        "S105": {
+          "n": 204,
+          "on_time": 0.882
+        },
+        "S106": {
+          "n": 594,
+          "on_time": 0.83
+        },
+        "S107": {
+          "n": 201,
+          "on_time": 0.861
+        },
+        "S108": {
+          "n": 187,
+          "on_time": 0.861
+        },
+        "S109": {
+          "n": 970,
+          "on_time": 0.862
+        },
+        "S110": {
+          "n": 637,
+          "on_time": 0.81
+        },
+        "S111": {
+          "n": 918,
+          "on_time": 0.924
+        },
+        "S112": {
+          "n": 691,
+          "on_time": 0.922
+        }
+      },
+      "pooled": 0.8738912456613961,
+      "silent_share_of_slips": 0.48005908419497784
+    }
+  },
+  {
+    "context": {
+      "hit_rate": 0.4513333333333333,
+      "late_causes": {
+        "late parts": 66,
+        "late parts and shop backlog": 114,
+        "on time": 360,
+        "shop backlog": 814
+      },
+      "load_mean": {
+        "WC-ASSY": 1.078,
+        "WC-CORE": 1.117,
+        "WC-FAB": 0.721,
+        "WC-TEST": 0.926,
+        "WC-WIND": 1.137
+      },
+      "load_p90": {
+        "WC-ASSY": 1.25,
+        "WC-CORE": 1.25,
+        "WC-FAB": 1.25,
+        "WC-TEST": 1.25,
+        "WC-WIND": 1.25
+      },
+      "loss_making_won": 0.15384615384615385,
+      "median_lead_days": {
+        "enclosure": 38.0,
+        "transformer": 66.0
+      },
+      "shipped_by_promise": 0.28846153846153844,
+      "weeks_over_100pct": {
+        "WC-ASSY": 0.825,
+        "WC-CORE": 0.838,
+        "WC-FAB": 0.247,
+        "WC-TEST": 0.617,
+        "WC-WIND": 0.877
+      }
+    },
+    "invariants": {
+      "no_work_before_parts": true,
+      "order_after_quote": true,
+      "po_ids_exist": true,
+      "received_after_ordered": true,
+      "ship_after_order": true
+    },
+    "leadtime": {
+      "gain": 0.28763472594033057,
+      "mae_family_median": 38.702185792349724,
+      "mae_lightgbm": 27.570093188675454,
+      "n_test": 366,
+      "n_train": 882
+    },
+    "pass": {
+      "invariants": true,
+      "lead_time_order": true,
+      "leadtime_learnability": true,
+      "supplier_on_time": true
+    },
+    "seed": 2026,
+    "supplier": {
+      "disruption_lines": 6,
+      "n": 4392,
+      "per_supplier": {
+        "S101": {
+          "n": 233,
+          "on_time": 0.961
+        },
+        "S102": {
+          "n": 82,
+          "on_time": 0.963
+        },
+        "S103": {
+          "n": 67,
+          "on_time": 0.851
+        },
+        "S104": {
+          "n": 295,
+          "on_time": 0.949
+        },
+        "S105": {
+          "n": 168,
+          "on_time": 0.929
+        },
+        "S106": {
+          "n": 503,
+          "on_time": 0.909
+        },
+        "S107": {
+          "n": 149,
+          "on_time": 0.866
+        },
+        "S108": {
+          "n": 189,
+          "on_time": 0.905
+        },
+        "S109": {
+          "n": 783,
+          "on_time": 0.893
+        },
+        "S110": {
+          "n": 569,
+          "on_time": 0.905
+        },
+        "S111": {
+          "n": 806,
+          "on_time": 0.867
+        },
+        "S112": {
+          "n": 548,
+          "on_time": 0.836
+        }
+      },
+      "pooled": 0.8934426229508197,
+      "silent_share_of_slips": 0.5271966527196653
+    }
+  }
+]

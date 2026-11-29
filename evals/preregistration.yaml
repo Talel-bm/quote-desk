@@ -38,3 +38,34 @@ amendments:
       n_review_excluded (1 job in the first run). Per-family coverage stays reported
       with no pass rule, a deliberate weakening of SPEC Step 6's per-family rule,
       decided before the first run.
+
+world_4b:
+  committed: 2026-11-29, before any measured run of the Step 4b generator
+  data: >
+    Clean (messy=False) North ERP plus the generator's truth tables. Parameters are tuned
+    on seed 42 only; the same rules are then checked, unchanged, on seeds 7 and 2026.
+  pass:
+    supplier_on_time: "pooled share of purchase-order lines received on or before the ORIGINAL promised date, excluding lines the truth marks as disruption, within [0.80, 0.95]"
+    lead_time_order: "median order-to-ship days of transformers > median of enclosures"
+    leadtime_learnability: "LightGBM on order-time facts (family, quantity, routing hours, open-backlog hours per work center, longest standard supplier lead) has MAE at least 20% lower than the family median, train on jobs ordered before 2025-11-01, test on later shipped jobs"
+    invariants: "100%: ship >= order >= quote; no work starts before all parts arrived; every PO's job, supplier and part exist; received >= ordered"
+  report_only:
+    - per-supplier on-time with n
+    - share of silent slips (late, no revised date)
+    - weekly load per work center (mean, p90, weeks over 100%)
+    - hit rate, share of loss-making won jobs, check-generator MAPE
+  forge: >
+    The Step 6a backtest rules above are re-run unchanged on the new world. Numbers move;
+    the new values are reported next to the old ones in SPEC's 4b status block.
+  - date: 2026-11-29
+    reason: >
+      Step 4b made overtime come out of the shop's queue; the unchanged Step 6a model then
+      failed both "beats" rules on the new world (WAPE 12.2% vs estimators 14.4%, gap CI
+      -1.2 to 5.3 points). Written BEFORE any run with the change: the cost model gets
+      one feature group, the shop's open backlog on the quote date, per work center, in
+      weeks of that center's regular hours (routing hours x quantity of won jobs ordered
+      before the quote date and not shipped by it; ERP facts known at the quote date).
+      Nothing else changes: same backtest, origins, baselines, pass rules, seed, world.
+      It is run once and reported as is, next to both earlier runs (8.8% on the Step 6a
+      world, 12.2% on the Step 4b world without the feature). If it fails, the README says
+      so.

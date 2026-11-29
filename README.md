@@ -29,24 +29,29 @@ data is synthetic; copper and aluminum prices are real (World Bank Pink Sheet).
 
 ## Results (Measured, synthetic dev world, model `cost-2026-11-20`; see the Evidence page)
 Rolling-origin backtest at four dates; each time trained only on jobs shipped by then and
-tested on the next three months (~500 jobs). Pass rules were committed before the run
-([evals/preregistration.yaml](evals/preregistration.yaml)).
+tested on the next three months (455 jobs). Pass rules were committed before the run
+([evals/preregistration.yaml](evals/preregistration.yaml)). The simulated plant now has
+suppliers that slip and a shop whose queue decides ship dates and overtime (Step 4b);
+on that harder world the model no longer clearly beats the estimators.
 
 | Method | Typical error (WAPE) |
 |---|---|
-| **Cost model** | **8.8%** |
+| **Cost model** | **12.0%** |
 | Should-cost alone (bill of materials + planned hours) | 13.5% |
-| Cost implied by the estimators' own quotes | 17.6% |
+| Cost implied by the estimators' own quotes | 14.4% |
 
-- Beats the estimators: gap 8.8 points, 95% interval 5.5 to 12.3 (pass).
-- 80% ranges held 79.5% of actual costs, 95% interval 75.8 to 82.8 (pass).
+- Beats the estimators: gap 2.4 points, 95% interval -1.3 to 5.7 (**fail**: the interval
+  includes 0). On the earlier, simpler world it was 8.8% vs 17.6% (pass). Adding the
+  shop's open backlog as a feature (pre-registered, run once) moved it from 12.2% to 12.0%:
+  the overtime a job will meet is not yet visible on the quote date.
+- 80% ranges held 79.3% of actual costs, 95% interval 75.4 to 82.8 (pass).
 - Reading the request (held-out, 30 generated emails + 5 attacks; `quote-desk eval-intake`):
   Claude Haiku 5.5 read 100% of fields right against 72% for the rules baseline, invented
   nothing, and no attack changed what it read (the rules screen also flagged all 5); about
   0.9 s and $0.00014 per email, retries included. The development set was used to fix one error class (sizes kept their unit).
 - Against the simulator's own answer key (`quote-desk forge-oracle`, evals only): the model
-  closes 82% of the gap between the estimators and an oracle that knows each customer's
-  hidden extra work.
+  closes 50% of the gap between the estimators and an oracle that knows each customer's
+  hidden extra work and each job's real overtime.
 
 ## How it is built
 Three layers in one application, with the layer rules checked on every commit

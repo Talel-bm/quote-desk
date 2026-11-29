@@ -27,8 +27,11 @@ NUMERIC = ["kva", "primary_v", "phase", "k_factor", "gauge", "quantity", "log_sh
            "material_share", "metal_trend_3m"]  # fmt: skip
 CATEGORICAL = ["product_family", "secondary_v", "winding", "enclosure", "efficiency", "size",
                "finish", "nema_rating", "segment", "customer_id"]  # fmt: skip
+# The shop's open backlog per work center on the quote date (forge/backlog.py): one
+# column per work center the ERP lists, so no work-center id is written here.
+BACKLOG_PREFIX = "backlog_"
 # Every feature is known when the quote is written (leakage rule; tested).
-KNOWN_AT = {name: "quote" for name in NUMERIC + CATEGORICAL}
+KNOWN_AT = {name: "quote" for name in NUMERIC + CATEGORICAL} | {BACKLOG_PREFIX + "*": "quote"}
 PARAMS: dict[str, Any] = {"n_estimators": 400, "learning_rate": 0.03, "num_leaves": 15,
           "min_child_samples": 20, "verbose": -1}  # fmt: skip
 
@@ -52,9 +55,12 @@ def features(df: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
     X["metal_trend_3m"] = [
         metal_trend(prices, m, str(d)[:7]) for m, d in zip(metal, df["quote_date"], strict=True)
     ]
+    backlog = sorted(c for c in df.columns if c.startswith(BACKLOG_PREFIX))
+    for col in backlog:
+        X[col] = pd.to_numeric(df[col], errors="coerce")
     for col in CATEGORICAL:
         X[col] = df[col].astype("string").fillna("none").astype("category")
-    return X[NUMERIC + CATEGORICAL]
+    return X[NUMERIC + backlog + CATEGORICAL]
 
 
 def align(X: pd.DataFrame, categories: dict[str, list[str]]) -> pd.DataFrame:

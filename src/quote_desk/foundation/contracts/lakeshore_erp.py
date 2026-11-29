@@ -99,10 +99,14 @@ CONTRACT = Contract(
                 "part_number": "str",
                 "op_seq": "int",
                 "operation": "category",
+                "work_center": "str",
                 "labor_hours": "float",
                 "machine_hours": "float",
             },  # fmt: skip
-            foreign_keys=[ForeignKey("part_number", "items", "part_number")],
+            foreign_keys=[
+                ForeignKey("part_number", "items", "part_number"),
+                ForeignKey("work_center", "work_centers", "wc_id"),
+            ],
             description="Manufacturing steps and standard hours per unit.",
         ),
         Table(
@@ -115,6 +119,8 @@ CONTRACT = Contract(
                 "quantity": "int",
                 "quote_date": "date",
                 "requested_ship_date": "date",
+                "order_date": "date",
+                "promised_ship_date": "date",
                 "ship_date": "date",
                 "quoted_unit_price": "float",
                 "status": "category",
@@ -176,20 +182,67 @@ CONTRACT = Contract(
             description="Stock on hand per component and location.",
         ),
         Table(
-            "open_pos",
+            "suppliers",
+            primary_key=["supplier_id"],
+            types={
+                "supplier_id": "str",
+                "name": "str",
+                "country": "category",
+                "payment_terms": "category",
+            },  # fmt: skip
+            description="Supplier master: one row per supplier account.",
+        ),
+        Table(
+            "supplier_items",
+            primary_key=["supplier_id", "part_number"],
+            types={
+                "supplier_id": "str",
+                "part_number": "str",
+                "std_lead_days": "int",
+                "preferred": "int",
+            },  # fmt: skip
+            foreign_keys=[
+                ForeignKey("supplier_id", "suppliers", "supplier_id"),
+                ForeignKey("part_number", "items", "part_number"),
+            ],
+            description="Approved vendor list: who sells which component, at what quoted lead.",
+        ),
+        Table(
+            "purchase_orders",
             primary_key=["po_number"],
             types={
                 "po_number": "str",
-                "supplier": "str",
+                "supplier_id": "str",
                 "part_number": "str",
-                "qty": "int",
+                "job_id": "str",
+                "qty": "float",
                 "uom": "category",
                 "unit_price": "float",
                 "order_date": "date",
-                "due_date": "date",
+                "promised_date": "date",
+                "revised_date": "date",
+                "received_date": "date",
             },  # fmt: skip
-            foreign_keys=[ForeignKey("part_number", "items", "part_number")],
-            description="Purchase orders placed with suppliers, not yet received.",
+            foreign_keys=[
+                ForeignKey("supplier_id", "suppliers", "supplier_id"),
+                ForeignKey("part_number", "items", "part_number"),
+                ForeignKey("job_id", "jobs", "job_id"),
+            ],
+            # Customer: "one PO line per component per order. A blank received date means
+            # the goods are not in yet. A revised date is only there when the supplier
+            # warned us; plenty of them are just late without a word."
+            description="Purchase-order lines, received and open (blank received date).",
+        ),
+        Table(
+            "work_centers",
+            primary_key=["wc_id"],
+            types={
+                "wc_id": "str",
+                "name": "str",
+                "weekly_hours": "float",
+                "overtime_cap_hours": "float",
+            },  # fmt: skip
+            description="Work centers with their regular weekly hours and overtime cap.",
         ),
     ],
     datasets=[

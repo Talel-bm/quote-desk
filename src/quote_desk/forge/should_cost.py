@@ -6,7 +6,8 @@ Everything comes from Foundation's cleaned ERP tables, never from the generator 
 - metal prices: the latest month published BEFORE the quote month (a quote cannot know
   this month's average yet);
 - sheet steel has no public index: it is priced at a fixed share of the electrical-steel
-  index, the share read from the plant's sheet-steel purchase orders against the index;
+  index, the share read from the plant's sheet-steel purchase-order lines against the index
+  (lines with a blank price are skipped);
 - hardware kits: their standard cost from the item master;
 - labor: routing hours x a "loaded" rate (labor plus overhead per hour), measured on
   recent jobs in the training window (`loaded_rate`).
@@ -17,6 +18,8 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
+
+from quote_desk.forge.backlog import Backlog, add_backlog
 
 METAL_OF = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel"}
 
@@ -30,6 +33,7 @@ class Planning:
     std_cost: pd.Series  # component part -> standard cost (hardware kits)
     prices: pd.DataFrame  # month x metal -> $/kg
     sheet_share: float  # sheet steel $/kg as a share of electrical steel $/kg
+    backlog: Backlog | None = None  # open shop work on any date (Step 4b feature)
 
 
 def fill_missing_quantities(items: pd.DataFrame, boms: pd.DataFrame) -> pd.DataFrame:
@@ -53,7 +57,7 @@ def fill_missing_quantities(items: pd.DataFrame, boms: pd.DataFrame) -> pd.DataF
     return out.drop(columns=["size_key", "family"])
 
 
-def planning(items, boms, routings, prices_long, open_pos) -> Planning:
+def planning(items, boms, routings, prices_long, purchase_orders, backlog=None) -> Planning:
     """Build the planning data from Foundation's cleaned tables."""
     boms = fill_missing_quantities(items, boms)
     hours = routings.groupby("part_number")["labor_hours"].sum()
@@ -61,13 +65,14 @@ def planning(items, boms, routings, prices_long, open_pos) -> Planning:
     prices = prices_long.pivot(index="month", columns="metal", values="usd_per_kg").sort_index()
     # Sheet steel's price as a share of the electrical-steel index, from the plant's
     # sheet-steel purchase orders and the index of the month they were ordered.
-    sheet = open_pos[open_pos["part_number"] == "SHEET"]
+    pos = purchase_orders.dropna(subset=["unit_price", "order_date"])
+    sheet = pos[pos["part_number"] == "SHEET"]
     if sheet.empty:
         raise ValueError("no sheet-steel purchase order to price sheet steel from")
     index = prices["electrical_steel"]
     months = sheet["order_date"].astype(str).str[:7].map(lambda m: index[index.index <= m].iloc[-1])
     sheet_share = float((sheet["unit_price"] / months).median())
-    return Planning(boms, hours, std_cost, prices, sheet_share)
+    return Planning(boms, hours, std_cost, prices, sheet_share, backlog)
 
 
 def known_prices(plan: Planning, quote_date: str) -> pd.Series:
@@ -114,7 +119,8 @@ def should_cost(plan: Planning, part: str, quote_date: str, rate: float) -> dict
 
 
 def add_should_cost(df: pd.DataFrame, plan: Planning, rate: float) -> pd.DataFrame:
-    """Add should-cost columns to rows with `part_number` and `quote_date`."""
+    """Add should-cost columns to rows with `part_number` and `quote_date`, and the shop's
+    open backlog on the quote date when the planning data has it."""
     parts = [
         should_cost(plan, p, d, rate)
         for p, d in zip(df["part_number"], df["quote_date"], strict=True)
@@ -123,7 +129,7 @@ def add_should_cost(df: pd.DataFrame, plan: Planning, rate: float) -> pd.DataFra
     out["sc_material"] = [s["material"] for s in parts]
     out["sc_labor"] = [s["labor"] for s in parts]
     out["should_cost"] = [s["total"] for s in parts]
-    return out
+    return add_backlog(out, plan.backlog) if plan.backlog is not None else out
 
 
 def shock(plan: Planning, metal: str, change: float) -> Planning:

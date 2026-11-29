@@ -7,7 +7,8 @@ from quote_desk.generate import synth_erp
 
 TABLES = {
     "customers", "items", "boms", "routings", "jobs",
-    "commodity_prices", "open_quotes", "inventory", "open_pos",
+    "commodity_prices", "open_quotes", "inventory",
+    "suppliers", "supplier_items", "purchase_orders", "work_centers",
 }  # fmt: skip
 
 
@@ -134,6 +135,6 @@ def test_about_three_percent_values_missing(messy):
     for table, columns in synth_erp.MISSING_COLUMNS.items():
         for col in columns:
             rate = messy[table][col].isna().mean()
-            if table == "jobs" and col == "actual_labor_cost":
+            if table == "jobs" and col in ("actual_labor_cost", "promised_ship_date"):
                 continue  # already empty for lost jobs
             assert 0.0 < rate < 0.12, f"{table}.{col}: {rate:.1%}"

@@ -98,12 +98,43 @@ def test_wage_inflation_raises_labor_over_time():
     assert later["material"] == now["material"]
 
 
-def test_busy_shop_and_demanding_customer_cost_more():
+def test_overtime_and_demanding_customer_cost_more():
     base = sample_totals(transformer()).mean()
-    assert sample_totals(transformer(), shop_load=1.2).mean() > base
+    assert sample_totals(transformer(), overtime_share=0.2).mean() > base
     assert sample_totals(transformer(), customer_factor=1.2).mean() > base
-    # A quiet shop does not make jobs cheaper (no negative overtime).
-    assert sample_totals(transformer(), shop_load=0.8).mean() == pytest.approx(base)
+
+
+def test_overtime_premium_is_exact_on_labor_and_overhead():
+    """Overtime hours are paid x1.5: a job with 20% overtime has labor x1.10, material equal."""
+    effort = {"hours_factor": 1.0, "overrun_factor": 1.0, "rework": False, "overrun": False}
+    calm = cm.job_unit_cost(transformer(), 1, PRICES, 0.0, effort, overtime_share=0.0)
+    busy = cm.job_unit_cost(transformer(), 1, PRICES, 0.0, effort, overtime_share=0.2)
+    assert busy["material"] == calm["material"]
+    assert busy["labor"] == pytest.approx(calm["labor"] * 1.10)
+    assert busy["overhead"] == pytest.approx(calm["overhead"] * 1.10)
+
+
+def test_job_cost_uses_what_suppliers_charged():
+    """A supplier's sheet price and kit price replace the index-derived ones."""
+    effort = {"hours_factor": 1.0, "overrun_factor": 1.0, "rework": False, "overrun": False}
+    cfg = {"product_family": "enclosure", "size": "24x20x8", "gauge": 14,
+           "finish": "powder gray", "nema_rating": "NEMA 1"}  # fmt: skip
+    index = cm.job_unit_cost(cfg, 1, PRICES, 0.0, effort)
+    sheet = PRICES["electrical_steel"] * cm.SHEET_STEEL_RATIO
+    paid = cm.job_unit_cost(cfg, 1, {**PRICES, "sheet": sheet * 1.1}, 0.0, effort,
+                            hardware_price=cm.HARDWARE_KITS["HW-S"] + 5)  # fmt: skip
+    kg = cm.materials(cfg)["sheet_kg"]
+    expected = index["material"] + kg * sheet * 0.1 * cm.SCRAP_FACTOR + 5
+    assert paid["material"] == pytest.approx(expected)
+
+
+def test_major_overrun_scraps_material_and_labor_together():
+    effort = {"hours_factor": 1.8, "overrun_factor": 1.8, "rework": False, "overrun": True}
+    plain = {"hours_factor": 1.0, "overrun_factor": 1.0, "rework": False, "overrun": False}
+    bad = cm.job_unit_cost(transformer(), 1, PRICES, 0.0, effort)
+    ok = cm.job_unit_cost(transformer(), 1, PRICES, 0.0, plain)
+    assert bad["material"] == pytest.approx(ok["material"] * 1.8)
+    assert bad["labor"] == pytest.approx(ok["labor"] * 1.8)
 
 
 def test_unusual_options_make_cost_less_predictable():

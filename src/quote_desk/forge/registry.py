@@ -18,6 +18,7 @@ import lightgbm as lgb
 import pandas as pd
 
 from quote_desk import config
+from quote_desk.forge import backlog
 from quote_desk.forge import backtest as bt
 from quote_desk.forge import model as cost_model
 from quote_desk.forge.baseline import box_volume
@@ -31,7 +32,8 @@ def load_planning() -> Planning:
         read.table("boms"),
         read.table("routings"),
         read.metal_prices(),
-        read.table("open_pos"),
+        read.table("purchase_orders"),
+        backlog.load(read.table("jobs"), read.table("routings"), read.table("work_centers")),
     )
 
 

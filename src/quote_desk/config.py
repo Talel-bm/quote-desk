@@ -41,6 +41,7 @@ DATA_DIR = settings.quotedesk_data_dir
 ERP_DB = DATA_DIR / "erp.sqlite"  # synthetic ERP, read-only after Foundation
 APP_DB = DATA_DIR / "app.sqlite"  # event log, inbox, outbox, jobs
 FOUNDATION_DB = DATA_DIR / "foundation.sqlite"  # cleaned tables, datasets, audit, quarantine
+TRUTH_DB = DATA_DIR / "truth" / "north.sqlite"  # what really happened (evals only, never Forge)
 QUALITY_REPORT = DATA_DIR / "quality_report.md"  # human-readable Foundation report
 MODELS_DIR = DATA_DIR / "models"  # trained models
 

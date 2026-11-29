@@ -356,6 +356,88 @@ source; the day-by-day world, five families, EDI and capacity stay roadmap).
   shared-clients line read as a product feature (reworded: a check on the data); scoring
   now compares full links and checks table and reason.
 
+**Step 4b status (2026-11-29): done** (suppliers,
+purchase orders, weekly shop capacity; ship dates and overtime come out of the queue).
+- Decisions: weekly hour buckets (owner, no SimPy); modules `generate/supply.py`,
+  `generate/shop.py`, `generate/world_check.py` (the `generate/world/` split waits for 4e).
+  12 suppliers, 2-3 per component (hardware kits share one group), preferred supplier gets
+  60% of orders; hidden on-time 0.82-0.95, slip mean 4-14 days, 30-70% of slips announced
+  as a revised date (the rest silent), price bias sigma 0.04 + order noise 0.045 (replaces
+  the old iid 6% material spread); one planted disruption (preferred copper supplier,
+  2025-03..05, on-time 0.35, slips x2.5). One PO line per BOM line of each won job at the
+  order date (quote + 3-14 days). Work centers WIND 195 / CORE 108 / ASSY 150 / TEST 37 /
+  FAB 215 regular h per week, overtime up to 25%, Christmas week closed, FIFO by order
+  date, a job starts the week its last part is in (weekend arrivals: next Monday).
+  Overtime hours paid x1.5, the premium of a (work center, week) shared by all its jobs;
+  this replaces the old monthly `shop_load` driver, and the estimators' "busy" noise now
+  reads the booked load of the next 4 weeks. Planners promise a fixed 56 / 28 days.
+  New ERP tables `suppliers`, `supplier_items`, `purchase_orders` (history + open; replaces
+  `open_pos`), `work_centers`; `jobs.order_date`, `jobs.promised_ship_date`,
+  `routings.work_center`. Truth in `truth/north.sqlite` (po, job, wc-week, supplier,
+  customer, seed); `forge-oracle` now reads it instead of replaying random draws.
+  Planted mess: ~1% repeated PO lines (quarantined), 3 lines with an unknown supplier
+  (review), ~3% blank PO price / promised date / promised ship date (left for Forge).
+- Bug found while building (never-again test): adding suppliers drew from the main
+  random stream and reshuffled the 4 estimators' biases, moving the hit rate 0.53 -> 0.36
+  on seed 42. Estimators now have their own stream.
+- `quote-desk check-world` (Measured, pre-registered in `world_4b` before the run; tuned on
+  seed 42; seed 7 was looked at while sizing capacity, so only 2026 is fully unseen):
+
+  | Rule | 42 | 7 | 2026 |
+  |---|---|---|---|
+  | supplier on-time 80-95% (no disruption) | 0.869 pass | 0.874 pass | 0.893 pass |
+  | transformer lead > enclosure | 51 vs 21 d pass | pass | pass |
+  | lead time: LightGBM vs family median, MAE gain >= 20% | 22% pass | **4% fail** | 29% pass |
+  | invariants | pass | pass | pass |
+
+  Seed 7 fails: backlog tracks lead time for transformers (corr 0.79 in test) but not for
+  enclosures in its test window (0.07). Recorded for 6b (per-work-center backlog, recent
+  lead times), not tuned. Reported only (seed 42): hit rate 0.50; loss-making won jobs
+  0.23 (was 0.27 before 4b; 4d band < 8% already failed before); promise kept 64%; late
+  jobs mostly from shop backlog; silent slips ~55%.
+- Forge, pre-registered backtest re-run unchanged (Measured, dev world seed 42):
+  model WAPE 12.2% (was 8.8%), estimators 14.4% (was 17.6%), should-cost x ratio 13.4%;
+  beats estimators **fail** (gap 2.3 pts, 95% CI -1.2 to 5.3); beats best baseline
+  **fail**; coverage 77.4% (CI 73.3-81.0) pass. Oracles: plan 13.2%, informed 9.6%, gap
+  closed 47% (was 82%). Reading: queue-driven overtime is a large new hidden driver and
+  the cost model has no shop-load feature. check-generator: LightGBM 13.4% (band 10-20),
+  oracle 12.9%, estimators 16.4%.
+- Follow-up in the same step (pre-registered amendment, committed before the run): the
+  cost model gets the shop's open backlog on the quote date per work center
+  (`forge/backlog.py`; ERP facts only: won jobs ordered before the date, not shipped by
+  it, routing hours x qty / weekly hours). One run, Measured: WAPE 12.0% (12.2% without),
+  estimators 14.4%; beats estimators **fail** (gap 2.4, CI -1.3 to 5.7); beats best
+  baseline fail; coverage 79.3% (CI 75.4-82.8) pass; width 34% of P50; gap closed 50%.
+  Reading: the overtime a job meets is set weeks later, when it reaches the shop; the
+  backlog on the quote date says little about it. README and Evidence show the fail.
+  Lesson (owner): 6a ran before Step 4 (interview cut), so its claim rested on a world
+  without queues; any step that changes the world now re-runs every downstream
+  pre-registered eval before merge.
+- Tests: `tests/test_world_4b.py` (32: hand-checked bookings, supplier rules, world
+  invariants, cost recomputed from PO prices, Foundation on the new tables, never-again);
+  mutation check 22/22 killed after two survivors got tests (overtime cap checked with
+  literal hours; material test widened to 30 jobs: on one job cheaper copper and dearer
+  steel cancelled out).
+- Audit (one agent, read-only; each finding reproduced):
+
+  | Finding | Verdict |
+  |---|---|
+  | R2 the unknown supplier could land on a repeated PO line, then be quarantined instead of reviewed (20/200 mess seeds) | **fixed**, never-again test |
+  | R3 the oracle read whatever truth file was on disk, and a missing job silently got 0 overtime | **fixed**: seed stored and checked, missing job raises |
+  | N3 quote copies kept order and promised dates (75/75) | **fixed**, never-again test |
+  | N6 PO quantity test checked a function against itself | **fixed**: against the ERP BOM table |
+  | N5 "longest supplier lead" is over component medians | **documented** in the docstring |
+  | N7 unused argument, context computed twice | **fixed** |
+  | R1 capacity sized on seed 42: seed 2026 runs over 100% most weeks, backlog grows late | **recorded** (4e: capacity response, demand-scaled hours) |
+  | R4 on-time lines inside the disruption window stay in the pool (effect < 0.001) | **recorded** (rule applied as written) |
+  | N1 overrun rebuild and galvanizing are in material cost but on no PO line | **recorded** (4d error ledger) |
+  | N2 every ship date is a Monday (week buckets) | **accepted** (bucket resolution) |
+  | N4 sheet-steel share uses POs after each backtest origin (0.4300-0.4307 vs 0.4302) | **recorded for 6b** (per-origin planning) |
+  | shop starts empty in Nov 2023 (first jobs see no queue) | **recorded** (4e warm-up) |
+- Known limits: the estimators' "busy" feeling uses bookings made with true part
+  arrivals (generator-internal, nothing reaches the ERP); a revised date has no
+  announcement time; the shop has no capacity response besides overtime.
+
 ### Step 5. Foundation v2 (day 3, ~11 h)
 - Contracts as YAML (ODCS v3.2 subset + `customProperties`: mappings, identity, units,
   outlier groups, dataset filters, schema policy), validated by Pydantic; nothing is
