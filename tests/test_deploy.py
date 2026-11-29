@@ -33,5 +33,6 @@ def test_space_header_respects_hugging_face_limits():  # never again: upload ref
 
 
 def test_dockerfile_has_no_literal_backslash_n():  # never again: broke the Space build
+    backslash = chr(92)
     text = (config.ROOT / "Dockerfile").read_text(encoding="utf-8")
-    assert "\n" not in text.replace("\\n", "")
+    assert backslash + "n" not in text  # a line break written as two characters
