@@ -25,3 +25,8 @@ def test_space_readme_header_and_stage(tmp_path):
     staged = stage(config.ROOT, tmp_path / "space")
     assert (tmp_path / "space" / "README.md").read_text(encoding="utf-8").startswith("---")
     assert len(staged) == len(files_to_upload(config.ROOT)) + 1
+
+
+def test_space_header_respects_hugging_face_limits():  # never again: upload refused
+    line = next(x for x in space_readme("").splitlines() if x.startswith("short_description"))
+    assert len(line.split(": ", 1)[1]) <= 60

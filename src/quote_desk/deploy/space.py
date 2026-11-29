@@ -49,7 +49,7 @@ colorTo: indigo
 sdk: docker
 app_port: {port}
 pinned: false
-short_description: AI quote desk demo for a fictional electrical-equipment maker
+short_description: AI quote desk for a fictional electrical maker
 ---
 
 """

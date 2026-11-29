@@ -4,6 +4,7 @@ import { BrowserRouter, NavLink, Route, Routes } from 'react-router'
 import { getInfo } from '@/lib/api'
 import { useLog } from '@/lib/live'
 import { cn } from '@/lib/utils'
+import { AboutPage } from '@/pages/AboutPage'
 import { ActivityPage } from '@/pages/ActivityPage'
 import { InboxPage } from '@/pages/InboxPage'
 import { NewRequestPage } from '@/pages/NewRequestPage'
@@ -12,6 +13,7 @@ const PAGES = [
   { to: '/', label: 'Inbox' },
   { to: '/new', label: 'New request' },
   { to: '/activity', label: 'Activity' },
+  { to: '/about', label: 'About' },
 ]
 
 function Header() {
@@ -64,6 +66,7 @@ export default function App() {
             <Route path="/" element={<InboxPage />} />
             <Route path="/new" element={<NewRequestPage />} />
             <Route path="/activity" element={<ActivityPage />} />
+            <Route path="/about" element={<AboutPage />} />
           </Routes>
         </main>
       </div>
