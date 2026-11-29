@@ -115,3 +115,18 @@ export type Simulation = {
   checked: number
   changes: { quote_id: string; customer: string; from: string; to: string; reasons: string[] }[]
 }
+
+export type Onboarding = {
+  source?: string
+  tables?: Record<string, number>
+  keys_right?: number
+  keys_total?: number
+  links_right?: number
+  links_total?: number
+  links_extra?: string[]
+  repeated_order_quarantined?: boolean
+  orphan_order_in_review?: boolean
+  blank_prices_left_for_forge?: number
+  blank_prices_planted?: number
+  shared_clients?: { found: number; right: number; true: number }
+}

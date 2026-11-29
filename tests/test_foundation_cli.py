@@ -28,7 +28,7 @@ def test_load_source_accepts_folder_csv_and_sqlite(tmp_path):
         pd.DataFrame({"a": [1]}).to_sql("t", conn, index=False)
     assert set(load_source(db)) == {"t"}
     with pytest.raises(ValueError):
-        load_source(tmp_path / "data.xlsx")
+        load_source(tmp_path / "data.parquet")  # .xlsx is supported since Step 4a
 
 
 def test_draft_type_tolerates_a_few_bad_values():

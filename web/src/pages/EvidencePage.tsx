@@ -2,8 +2,8 @@
 // number here is computed by the code (Measured, synthetic dev world), none typed by hand.
 
 import { useEffect, useState } from 'react'
-import { getModel } from '@/lib/api'
-import type { ModelInfo } from '@/lib/types'
+import { getModel, getSources } from '@/lib/api'
+import type { ModelInfo, Onboarding } from '@/lib/types'
 
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`
 
@@ -23,8 +23,10 @@ const RULE: Record<string, string> = {
 
 export function EvidencePage() {
   const [m, setM] = useState<ModelInfo | null>(null)
+  const [src, setSrc] = useState<Onboarding>({})
   useEffect(() => {
     getModel().then(setM)
+    getSources().then(setSrc, () => setSrc({}))
   }, [])
   if (!m) return null
   if (!m.model_id || !m.wape || !m.coverage || !m.verdict || !m.vs_estimators)
@@ -103,6 +105,38 @@ export function EvidencePage() {
           </table>
         )}
       </section>
+
+      {src.tables && src.shared_clients && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">A new source: the acquired Québec plant</h2>
+          <p className="text-muted-foreground">
+            Its ERP arrives as one Excel workbook ({src.source}): French column names, prices in Canadian dollars, a title
+            line above each table. Foundation got no description of it: it read the workbook, guessed a contract from the
+            data alone and cleaned it, then the result was checked against the simulator's answer key.
+          </p>
+          <ul className="space-y-1">
+            <li>
+              Tables found: {Object.entries(src.tables).map(([t, n]) => `${t} (${n} rows)`).join(', ')}.
+            </li>
+            <li>
+              Keys guessed right: {src.keys_right} of {src.keys_total}; links between tables: {src.links_right} of{' '}
+              {src.links_total}
+              {src.links_extra?.length ? `, plus ${src.links_extra.length} wrong` : ', none wrong'}.
+            </li>
+            <li>
+              Planted problems: the repeated order was {src.repeated_order_quarantined ? 'quarantined' : 'missed'}; the
+              order for an unknown client went {src.orphan_order_in_review ? 'to review' : 'unnoticed'};{' '}
+              {src.blank_prices_left_for_forge} of {src.blank_prices_planted} blank prices were left blank for the cost
+              model (counted in the cleaned table), not guessed.
+            </li>
+            <li>
+              A check on the data, not yet a product feature: {src.shared_clients.true} of its clients share an email
+              domain with a North customer, so they are the same companies under other names. Matching them inside
+              Foundation (crosswalk, name-variant matching) is on the roadmap.
+            </li>
+          </ul>
+        </section>
+      )}
 
       <section className="space-y-1 text-muted-foreground">
         <h2 className="font-semibold text-foreground">Limits</h2>

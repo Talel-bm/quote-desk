@@ -321,6 +321,25 @@ Pass criteria (`world check`):
 - the estimator baseline is *not* near-oracle: oracle WAPE at least 3 points better
   (pre-registered in ADR 0015; if it fails, the miss is reported, not tuned).
 
+**Step 4a status (2026-11-29): done** (a slice of Step 4: the acquired plant as a new
+source; the day-by-day world, five families, EDI and capacity stay roadmap).
+- `generate/quebec.py`: one Excel workbook (Clients, Articles, Commandes), French columns,
+  CAD (fixed synthetic rate 1.37), metric box sizes, a title line above each header, own
+  numbering; 10 of 30 clients are North customers under name variants (same email
+  domain); planted: 6 blank prices, a repeated order, an order for an unknown client.
+  Answer key in `truth/quebec.json`, read only by `evals/onboarding.py`.
+- Foundation: an Excel reader behind `load_source` (header row found as the first row at
+  least 60% as full as the fullest; title and blank lines skipped). No engine change.
+- `quote-desk onboard-quebec` (Measured): drafted contract got 3/3 keys and 2/2 links, no
+  wrong link; repeated order quarantined; unknown client sent to review; blank prices
+  left for Forge; shared clients 10/10 by email domain (easy by construction: name-only
+  matching is roadmap). Shown on the Evidence page.
+- Audit (one agent): header detection picked a title or data row on awkward sheets (fixed:
+  fullest text-only row; one-column sheets stay ambiguous, documented); blank prices were
+  copied from the answer key, not measured (fixed: counted in the cleaned table); the
+  shared-clients line read as a product feature (reworded: a check on the data); scoring
+  now compares full links and checks table and reason.
+
 ### Step 5. Foundation v2 (day 3, ~11 h)
 - Contracts as YAML (ODCS v3.2 subset + `customProperties`: mappings, identity, units,
   outlier groups, dataset filters, schema policy), validated by Pydantic; nothing is

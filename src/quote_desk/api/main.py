@@ -155,6 +155,12 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    @app.get("/api/sources")
+    def get_sources() -> dict:
+        """How onboarding the acquired Québec plant's workbook went (evals/onboarding.py)."""
+        path = config.DATA_DIR / "quebec" / "onboarding.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
     @app.get("/api/model")
     def get_model() -> dict:
         """The champion cost model's identity and its backtest evidence (Measured, dev world)."""
