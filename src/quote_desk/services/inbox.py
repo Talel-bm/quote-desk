@@ -74,6 +74,7 @@ def decide_quote(
                 "margin": margin_of(drafted["lines"], total),
                 "total": total,
                 "flag_count": len(flags),
+                "range_width": drafted["range_width"],
             }
             verdict = decide(
                 policy, Principal(kind="human", role=role), "quote.approve_send", context

@@ -32,6 +32,10 @@ def main() -> None:
     cln.add_argument("--out", help="output folder")
     cln.add_argument("--demo", action="store_true", help="clean the field-service sample")
 
+    # Forge
+    commands.add_parser("forge-train", help="backtest, train and save the champion cost model")
+    commands.add_parser("forge-backtest", help="print the pre-registered backtest")
+
     # App
     commands.add_parser("serve", help="run the web app and API (http://127.0.0.1:8000)")
     args = parser.parse_args()
@@ -65,6 +69,21 @@ def main() -> None:
         from quote_desk.foundation.cli import clean_command
 
         clean_command(args.source, args.contract, args.out, args.demo)
+    elif args.command == "forge-train":
+        from quote_desk.forge.registry import train_and_save
+
+        folder = train_and_save()
+        print((folder / "model_card.md").read_text(encoding="utf-8"))
+        print(f"Saved {folder} (now the champion)")
+    elif args.command == "forge-backtest":
+        import json
+
+        from quote_desk.forge.backtest import backtest
+        from quote_desk.forge.registry import load_planning
+        from quote_desk.foundation.read import cost_history
+
+        _, summary = backtest(cost_history(), load_planning())
+        print(json.dumps(summary, indent=2, default=float))
     elif args.command == "serve":
         from quote_desk.api.main import main as serve
 

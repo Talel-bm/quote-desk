@@ -18,6 +18,7 @@ import pandas as pd
 from quote_desk.core.quote import PricedLine, RFQLine, SimilarJob
 
 MISMATCH_PENALTY = 0.5  # distance added per option that differs from the request
+SIZE_WEIGHT = 2.0  # size drives cost most: doubling the size costs as much as 2.8 options
 
 
 def price_on(prices: pd.DataFrame, metal: str, month: str) -> float | None:
@@ -26,19 +27,36 @@ def price_on(prices: pd.DataFrame, metal: str, month: str) -> float | None:
     return None if rows.empty else float(rows.sort_values("month")["usd_per_kg"].iloc[-1])
 
 
+def same(cell: object, value: object) -> bool:
+    """Equal as numbers when both are numbers (480 == 480.0), else as text."""
+    try:
+        return math.isclose(float(cell), float(value))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return str(cell) == str(value)
+
+
+def box_volume(size: str) -> float:
+    """Volume of an enclosure size like '24x20x8' (cubic inches)."""
+    return math.prod(float(x) for x in str(size).lower().split("x"))
+
+
 def distance(request: dict[str, Any], job: pd.Series) -> float:
     """How different a past job is from the request: size gap plus option mismatches.
 
-    Size is compared on a log scale (75 vs 112.5 kVA is as far as 500 vs 750). Options
+    Sizes are compared on a log scale (75 vs 112.5 kVA is as far as 500 vs 750; an
+    enclosure by its volume). Other options add a fixed penalty when they differ. Options
     the customer did not state are ignored, since any value would do.
     """
     d = 0.0
     for option, wanted in request.items():
-        if wanted is None or option not in job.index:
+        if wanted is None or option not in job.index or pd.isna(job[option]):
             continue
         if option == "kva":
-            d += abs(math.log(float(wanted)) - math.log(float(job["kva"])))
-        elif str(job[option]) != str(wanted):
+            d += SIZE_WEIGHT * abs(math.log(float(wanted)) - math.log(float(job["kva"])))
+        elif option == "size":
+            gap = math.log(box_volume(wanted)) - math.log(box_volume(job["size"]))
+            d += SIZE_WEIGHT * abs(gap)
+        elif not same(job[option], wanted):
             d += MISMATCH_PENALTY
     return d
 

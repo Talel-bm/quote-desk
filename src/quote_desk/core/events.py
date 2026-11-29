@@ -64,6 +64,7 @@ class QuoteDrafted(BaseModel):
     recipient: str  # from the customer record on file, never from the email
     lines: list[dict[str, Any]]  # family, config, qty, unit cost, unit price
     total: float
+    range_width: float = 1.0  # (P90 - P10) / P50 of the cost; 1.0 = no model range
     reply: str  # draft reply email
 
 

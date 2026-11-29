@@ -44,6 +44,14 @@ rules:
     reason: quote above $250,000 needs a senior estimator
     source: "2.2"
 
+  - id: R-WIDE-RANGE
+    effect: forbid
+    principal: {kind: human, roles_not_in: [senior]}
+    action: quote.approve_send
+    when: [{field: range_width, op: ">", value: 0.5}]
+    reason: the cost is uncertain (wide range, or not estimated by the model); needs a senior
+    source: "2.3"
+
   - id: R-WARNING
     effect: forbid
     principal: {kind: human}

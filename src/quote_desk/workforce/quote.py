@@ -33,6 +33,19 @@ def margin_of(lines: list[dict[str, Any]], total: float) -> float:
     return round((total - cost) / total, 9) if total else 0.0
 
 
+def range_width(priced: list[PricedLine]) -> float:
+    """Width of the quote's cost range, (P90 - P10) / P50 weighted by quantity.
+
+    A line without a model range (priced from one past job, or flagged as needing an
+    estimator) counts as fully uncertain: 1.0.
+    """
+    if any(line.p10 is None or line.p90 is None or line.needs_estimator for line in priced):
+        return 1.0
+    spread = sum((line.p90 - line.p10) * line.quantity for line in priced)  # type: ignore[operator]
+    middle = sum(line.unit_cost * line.quantity for line in priced)
+    return round(spread / middle, 4)
+
+
 def describe(line: PricedLine) -> str:
     options = ", ".join(f"{k} {v}" for k, v in line.config.items() if v is not None)
     return f"{line.family} ({options})" if options else line.family
@@ -87,6 +100,13 @@ def draft(
                 "missing": missing_options(line.family, options),
                 "method": line.method,
                 "similar": [s.model_dump() for s in line.similar],
+                "p10": line.p10,
+                "p90": line.p90,
+                "should_cost": line.should_cost,
+                "drivers": line.drivers,
+                "catalog_item": line.catalog_item,
+                "model_id": line.model_id,
+                "needs_estimator": line.needs_estimator,
             }
         )
     total = round(sum(line["qty"] * line["unit_price"] for line in lines), 2)
@@ -97,12 +117,14 @@ def draft(
         "recipient": customer.contact_email,
         "lines": lines,
         "total": total,
+        "range_width": range_width(priced),
         "reply": reply_text(customer, lines, valid_until),
     }
     context = {
         "margin": margin_of(lines, total),
         "total": total,
         "flag_count": len(flags),
+        "range_width": drafted["range_width"],
     }
     where, decision = bucket(policy, context)
     decided = {

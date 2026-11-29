@@ -5,6 +5,7 @@ from datetime import datetime
 import pandas as pd
 
 from quote_desk.core.clock import FixedClock
+from quote_desk.forge.baseline import price_line
 from quote_desk.intake.llm import FakeLLM
 from quote_desk.services.rfq import Deps
 from quote_desk.services.worker import load_default_policy
@@ -45,7 +46,14 @@ def history() -> pd.DataFrame:
     )
 
 
-def fake_deps() -> Deps:
+def narrow_model(line, customer, as_of):
+    """A stand-in cost model: the baseline cost with a known, narrow +-5% range."""
+    priced = price_line(line, history(), PRICES, as_of[:7])
+    cost = priced.unit_cost
+    return priced.model_copy(update={"p10": cost * 0.95, "p90": cost * 1.05, "model_id": "fake"})
+
+
+def fake_deps(price=narrow_model) -> Deps:
     return Deps(
         llm=FakeLLM(),
         policy=load_default_policy(),
@@ -53,4 +61,5 @@ def fake_deps() -> Deps:
         prices=PRICES,
         find_customer=lambda d: CUSTOMER if d == "acme.com" else None,
         clock=FixedClock(datetime(2026, 11, 20, 9)),
+        price=price,
     )
