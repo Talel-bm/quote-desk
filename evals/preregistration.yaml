@@ -38,3 +38,22 @@ amendments:
       n_review_excluded (1 job in the first run). Per-family coverage stays reported
       with no pass rule, a deliberate weakening of SPEC Step 6's per-family rule,
       decided before the first run.
+
+world_4b:
+  committed: 2026-11-29, before any measured run of the Step 4b generator
+  data: >
+    Clean (messy=False) North ERP plus the generator's truth tables. Parameters are tuned
+    on seed 42 only; the same rules are then checked, unchanged, on seeds 7 and 2026.
+  pass:
+    supplier_on_time: "pooled share of purchase-order lines received on or before the ORIGINAL promised date, excluding lines the truth marks as disruption, within [0.80, 0.95]"
+    lead_time_order: "median order-to-ship days of transformers > median of enclosures"
+    leadtime_learnability: "LightGBM on order-time facts (family, quantity, routing hours, open-backlog hours per work center, longest standard supplier lead) has MAE at least 20% lower than the family median, train on jobs ordered before 2025-11-01, test on later shipped jobs"
+    invariants: "100%: ship >= order >= quote; no work starts before all parts arrived; every PO's job, supplier and part exist; received >= ordered"
+  report_only:
+    - per-supplier on-time with n
+    - share of silent slips (late, no revised date)
+    - weekly load per work center (mean, p90, weeks over 100%)
+    - hit rate, share of loss-making won jobs, check-generator MAPE
+  forge: >
+    The Step 6a backtest rules above are re-run unchanged on the new world. Numbers move;
+    the new values are reported next to the old ones in SPEC's 4b status block.
