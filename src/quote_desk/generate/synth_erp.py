@@ -39,7 +39,10 @@ ENCLOSURE_FIELDS = ["size", "gauge", "finish", "nema_rating"]
 # --- Customers ----------------------------------------------------------------
 SEGMENTS = ["contractor", "distributor", "OEM", "utility"]
 SEGMENT_SHARE = [0.35, 0.25, 0.25, 0.15]
-SEGMENT_MARGIN = {"contractor": 0.28, "distributor": 0.18, "OEM": 0.22, "utility": 0.20}
+# List markups on the estimated cost. Calibrated (Step 6a) so the history looks like a
+# real plant: hit rates ~34-53% and most won jobs profitable, given the hidden costs the
+# estimators never see. The estimator habits (ADR 0015) were not changed to get there.
+SEGMENT_MARGIN = {"contractor": 0.40, "distributor": 0.30, "OEM": 0.34, "utility": 0.32}
 SEGMENT_TRANSFORMER_SHARE = {"contractor": 0.7, "distributor": 0.6, "OEM": 0.3, "utility": 0.95}
 
 ROUTINE_NOTES = [
@@ -266,27 +269,66 @@ def pick_quantity(rng: np.random.Generator, family: str) -> int:
     return int(rng.choice([1, 2, 5, 10, 20, 25, 50], p=[0.2, 0.2, 0.2, 0.15, 0.1, 0.1, 0.05]))
 
 
-def estimator_quote(cfg, qty, quote_date, segment, prices, rng) -> tuple[float, float]:
-    """What the estimator quoted, and the estimated unit cost behind it.
+# --- The estimators (ADR 0015, fixed before any re-measurement) ----------------
+N_ESTIMATORS = 4
+ESTIMATOR_BIAS_SIGMA = 0.05  # each estimator's personal bias (lognormal sigma)
+ANCHOR_WEIGHT = 0.5  # how much the last quote for the same part pulls the estimate
+QTY_BRACKET, QTY_DISCOUNT = 10, 0.05  # their only nod to quantity: 5% off from 10 units
+RARE_UNDERESTIMATE = (0.10, 0.25)  # labor of rarely built options is underestimated
+NOISE_CALM, NOISE_BUSY = 0.06, 0.12  # estimate noise grows when the shop is busy
 
-    Estimators work from last month's metal prices and their estimates are a
-    bit noisy (about 8%), so quotes lag in a rising copper market.
+
+def quarter_start(date: pd.Timestamp) -> pd.Timestamp:
+    """First day of the date's quarter: estimators refresh metal prices quarterly."""
+    return pd.Timestamp(year=date.year, month=3 * ((date.month - 1) // 3) + 1, day=1)
+
+
+def estimator_cost(cfg, qty, quote_date, prices, rng, bias=1.0, workload=1.0, anchor=None):
+    """The unit cost an estimator believes, from human habits rather than the true plan.
+
+    1. Metal prices from the start of the quarter (refreshed quarterly).
+    2. No learning curve: a single unit's cost, minus 5% from 10 units.
+    3. Labor of rarely built options underestimated by 10-25%.
+    4. Anchored: half on the last estimate for the same part, if there is one.
+    5. A personal bias per estimator, and noise that grows with the shop's workload.
     """
-    est_date = max(quote_date - pd.Timedelta(days=30), HISTORY_START)
-    est_prices = commodity.prices_on(prices, est_date)
-    est_cost = cm.expected_unit_cost(cfg, qty, est_prices, years_since_start(quote_date))["total"]
-    est_cost *= rng.lognormal(0, 0.08)
+    stale = commodity.prices_on(prices, max(quarter_start(quote_date), HISTORY_START))
+    plan = cm.expected_unit_cost(cfg, 1, stale, years_since_start(quote_date))
+    labor = plan["labor"] + plan["overhead"]
+    if cm.unusual_options(cfg):
+        labor *= 1 - rng.uniform(*RARE_UNDERESTIMATE)
+    cost = plan["material"] + labor
+    if qty >= QTY_BRACKET:
+        cost *= 1 - QTY_DISCOUNT
+    if anchor is not None:
+        cost = (1 - ANCHOR_WEIGHT) * cost + ANCHOR_WEIGHT * anchor
+    busy = float(np.clip((workload - 0.9) / 0.3, 0, 1))
+    sigma = NOISE_CALM + (NOISE_BUSY - NOISE_CALM) * busy
+    return cost * bias * rng.lognormal(0, sigma)
+
+
+def estimator_quote(cfg, qty, quote_date, segment, prices, rng, **habits) -> tuple[float, float]:
+    """What the estimator quoted, and the estimated unit cost behind it."""
+    est_cost = estimator_cost(cfg, qty, quote_date, prices, rng, **habits)
     margin = SEGMENT_MARGIN[segment] + rng.normal(0, 0.03)
     return round(est_cost * (1 + margin), 2), round(est_cost, 2)
 
 
-def win_probability(quoted_price: float, true_cost: float) -> float:
-    """Chance of winning: falls fast when we quote above the market price.
+# --- Winning against a competitor ------------------------------------------------
+MARKET_MARGIN = 0.34  # a competitor's typical markup on the true planned cost
+COMPETITOR_SPREAD = 0.10  # how much competitors' prices scatter (lognormal sigma)
+PRICE_SENSITIVITY = 10.0  # how fast the chance of winning falls as we price above them
+BASE_PREFERENCE = -0.3  # at equal price, a slight preference for the incumbent supplier
 
-    The market price is the true cost plus a typical 22% margin.
-    """
-    market = true_cost * 1.22
-    return 1 / (1 + np.exp(0.2 + 12 * (quoted_price / market - 1)))
+
+def win_probability(quoted_price: float, competitor_price: float) -> float:
+    """Chance of winning against one competitor's price (logistic in the price ratio)."""
+    gap = np.log(quoted_price / competitor_price)
+    return float(1 / (1 + np.exp(BASE_PREFERENCE + PRICE_SENSITIVITY * gap)))
+
+
+def competitor_price(true_cost: float, rng: np.random.Generator) -> float:
+    return true_cost * (1 + MARKET_MARGIN) * rng.lognormal(0, COMPETITOR_SPREAD)
 
 
 def years_since_start(date) -> float:
@@ -320,6 +362,9 @@ def make_jobs(rng, customers, catalog, prices, shop_load, n_jobs: int) -> pd.Dat
     weights = {fam: popularity(len(items), rng) for fam, items in by_family.items()}
     cust_weights = (customers["_volume"] / customers["_volume"].sum()).to_numpy()
 
+    biases = rng.lognormal(0, ESTIMATOR_BIAS_SIGMA, N_ESTIMATORS)
+    last_estimate: dict[str, float] = {}  # part number -> last estimated unit cost
+
     rows = []
     for i, quote_date in enumerate(quote_dates):
         cust = customers.iloc[rng.choice(len(customers), p=cust_weights)]
@@ -331,8 +376,19 @@ def make_jobs(rng, customers, catalog, prices, shop_load, n_jobs: int) -> pd.Dat
         prices_now = commodity.prices_on(prices, quote_date)
         years = years_since_start(quote_date)
         true_cost = cm.expected_unit_cost(cfg, qty, prices_now, years)["total"]
-        quoted, _ = estimator_quote(cfg, qty, quote_date, cust["segment"], prices, rng)
-        won = rng.random() < win_probability(quoted, true_cost)
+        quoted, est_cost = estimator_quote(
+            cfg,
+            qty,
+            quote_date,
+            cust["segment"],
+            prices,
+            rng,
+            bias=biases[rng.integers(N_ESTIMATORS)],
+            workload=shop_load[quote_date.strftime("%Y-%m")],
+            anchor=last_estimate.get(item["part_number"]),
+        )
+        last_estimate[item["part_number"]] = est_cost
+        won = rng.random() < win_probability(quoted, competitor_price(true_cost, rng))
 
         row = {
             "job_id": f"J{100001 + i}",

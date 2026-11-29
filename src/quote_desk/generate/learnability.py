@@ -84,6 +84,17 @@ def oracle_mape(df: pd.DataFrame, rows) -> float:
     return mape(planned, sub["actual_unit_cost"])
 
 
+def estimator_mape(df: pd.DataFrame, train, test) -> float:
+    """MAPE of the cost the estimators implied: their quoted price divided by the median
+    price-to-actual-cost ratio of each customer segment in the training years.
+
+    This is the incumbent to beat (ADR 0015): what the plant's people already know.
+    """
+    ratio = (df["quoted_unit_price"] / df["actual_unit_cost"])[train].groupby(df["segment"][train])
+    implied = df["quoted_unit_price"] / df["segment"].map(ratio.median())
+    return mape(implied[test], df["actual_unit_cost"][test])
+
+
 def evaluate(tables: dict[str, pd.DataFrame], prices: pd.DataFrame, seed: int) -> dict:
     """LightGBM MAPE on a random split and on the year-3 time split, plus the oracle."""
     df = won_jobs(tables, prices)
@@ -96,6 +107,7 @@ def evaluate(tables: dict[str, pd.DataFrame], prices: pd.DataFrame, seed: int) -
         "lightgbm_random_split": lightgbm_mape(X, y, random_train, ~random_train, seed),
         "lightgbm_time_split": lightgbm_mape(X, y, time_train, ~time_train, seed),
         "oracle_time_split": oracle_mape(df, ~time_train),
+        "estimator_time_split": estimator_mape(df, time_train, ~time_train),
     }
 
 
@@ -107,5 +119,7 @@ def check(seed: int = config.SEED, n_jobs: int = 3000) -> dict:
     print(f"LightGBM, random 75/25 split:      MAPE {result['lightgbm_random_split']:5.1f}%")
     print(f"LightGBM, train yrs 1-2 -> yr 3:   MAPE {result['lightgbm_time_split']:5.1f}%")
     print(f"Formula oracle, yr 3:              MAPE {result['oracle_time_split']:5.1f}%")
+    print(f"Estimators' implied cost, yr 3:    MAPE {result['estimator_time_split']:5.1f}%")
     print("Target: LightGBM 10-20% (realistic), oracle somewhat below it.")
+    print("ADR 0015 (pre-registered): oracle at least 3 points better than the estimators.")
     return result
