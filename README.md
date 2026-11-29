@@ -1,23 +1,72 @@
 # QuoteDesk
 
 An AI quote desk for a fictional two-plant electrical-equipment group (Lakeshore Group).
-A request for quote arrives by email; the system reads it, prices it from past jobs,
-drafts the quote and reply, and holds everything for a human "yes" under a cited
-authority policy. Every action is recorded in a tamper-evident event log.
+A request for quote arrives by email; QuoteDesk reads it, prices it with a cost model
+that gives an honest range, drafts the quote and the reply, and holds everything for a
+person's approval under a written authority policy. When copper moves, it re-checks
+every open quote and drafts revisions only where the margin no longer holds. Every
+action is recorded in a tamper-evident event log.
 
-All company data is synthetic. Metal prices are real (World Bank Pink Sheet).
+**Live demo:** [tbm99-quote-desk.hf.space](https://tbm99-quote-desk.hf.space) · All company
+data is synthetic; copper and aluminum prices are real (World Bank Pink Sheet).
 
-**Status:** work in progress, built in public. The walking skeleton (every layer in its
-thinnest form, end to end) is running; the full plan is in [SPEC.md](SPEC.md) and the
-design in [docs/architecture.md](docs/architecture.md) with decision records in
-[docs/adr/](docs/adr/).
+## Five-minute tour
+1. **New request** → send the *Typical request* sample. Watch the four steps run live.
+2. **Inbox** → open it. The status banner says why it is *Ready to approve*; the cost
+   estimate shows the expected cost, its 80% range, what moved it, and similar past jobs.
+3. Approve it. The reply goes to the outbox, never sent by software alone.
+4. Send the *Large order* (needs a senior: over $250,000) and the *Bank-detail change*
+   (flagged: nobody can approve it here; verify by phone).
+5. **Inbox → "if copper moves 12%, re-check the open quotes"**: of 40 open quotes, the
+   index-linked ones are left alone and only the firm quotes that fall under the 18%
+   margin floor get a revision, each with its before and after.
+6. **Policy** → try a margin floor of 25% on past drafts and see which quotes would
+   change bucket. **Evidence** → how the cost model was tested.
 
+## Results (Measured, synthetic dev world, model `cost-2026-11-20`; see the Evidence page)
+Rolling-origin backtest at four dates; each time trained only on jobs shipped by then and
+tested on the next three months (~500 jobs). Pass rules were committed before the run
+([evals/preregistration.yaml](evals/preregistration.yaml)).
+
+| Method | Typical error (WAPE) |
+|---|---|
+| **Cost model** | **8.8%** |
+| Should-cost alone (bill of materials + planned hours) | 13.5% |
+| Cost implied by the estimators' own quotes | 17.6% |
+
+- Beats the estimators: gap 8.8 points, 95% interval 5.5 to 12.3 (pass).
+- 80% ranges held 79.5% of actual costs, 95% interval 75.8 to 82.8 (pass).
+- Against the simulator's own answer key (`quote-desk forge-oracle`, evals only): the model
+  closes 82% of the gap between the estimators and an oracle that knows each customer's
+  hidden extra work.
+
+## How it is built
+Three layers in one application, with the layer rules checked on every commit
+(import-linter), including "the model never imports the data generator":
+
+- **Foundation:** a generic cleaning engine plus one reviewed contract per source; problems
+  are quarantined with a reason, extreme values flagged, every change logged.
+- **Forge:** should-cost from ERP planning data, then LightGBM on actual ÷ should-cost
+  with conformal calibration for the range; requests outside what it knows go to an
+  estimator.
+- **Workforce:** agents draft and reprice; a permit/forbid authority policy citing a
+  pricing memo decides who may approve; one append-only, hash-chained event log.
+
+Design: [SPEC.md](SPEC.md), [docs/architecture.md](docs/architecture.md), and the decision
+records in [docs/adr/](docs/adr/). The interview cut and the roadmap (an acquired second
+plant, more product families and file formats, measured LLM intake) are in SPEC.md.
+
+## Run it
 ```sh
 uv sync
-uv run quote-desk generate      # the synthetic ERP
-uv run quote-desk clean         # Foundation: cleaned data + quality report
+uv run quote-desk generate && uv run quote-desk clean && uv run quote-desk forge-train
 cd web && npm ci && npm run build && cd ..
-uv run quote-desk serve         # http://127.0.0.1:8000
+uv run quote-desk serve          # http://127.0.0.1:8000
+uv run pytest                    # tests
 ```
+The reading model defaults to a keyless rules extractor (`LLM_PROVIDER=fake`).
 
-The default model is a scripted fake (no key needed); see `.env.example`.
+## Limits
+Synthetic data from a simulator the author wrote: the code keeps the model from its
+formulas, but the limitation stays. No separately generated test world yet. The public
+demo reads emails with rules, not an AI. No login: "acting as" stands in for roles.
