@@ -802,18 +802,124 @@ def add_unknown_supplier(pos, rng, n=3):
     return pos
 
 
-def add_mess(tables: dict[str, pd.DataFrame], rng) -> dict[str, pd.DataFrame]:
-    """Apply all deliberate mess to clean tables."""
+# --- The error ledger: every planted error, cell by cell (SPEC 1.6; truth only) -------
+# Which Foundation rule should catch each kind ("none" = left for Forge by policy).
+DETECTED_BY = {
+    "legacy_part_number": "identity merge",
+    "job_moved_to_legacy_part": "remap to master",
+    "quote_row_in_jobs": "dataset filter",
+    "cancelled_partial_cost": "dataset filter",
+    "x10_typo": "outlier review",
+    "kg_recorded_as_lb": "unit conversion",
+    "repeated_po_line": "repeated primary key",
+    "unknown_supplier": "orphan reference",
+    "blank_value": "none (left for Forge)",
+}
+KEYS = {"jobs": "job_id", "items": "part_number", "customers": "customer_id",
+        "purchase_orders": "po_number"}  # fmt: skip
+
+
+def row_key(table: str, row: pd.Series) -> str:
+    if table == "boms":
+        return f"{row['parent_part']}|{row['line_no']}"  # Foundation's composite-key form
+    return str(row[KEYS[table]])
+
+
+def entry(table, key, column, kind, original, corrupted) -> dict:
+    def text(value):
+        return (
+            None if value is None or (isinstance(value, float) and np.isnan(value)) else str(value)
+        )
+
+    return {
+        "source": "lakeshore_erp", "table": table, "key": key, "column": column,
+        "kind": kind, "original": text(original), "corrupted": text(corrupted),
+        "detected_by": DETECTED_BY[kind],
+    }  # fmt: skip
+
+
+def changed_cells(table, before, after, column, kind) -> list[dict]:
+    """Rows present in both whose `column` changed (aligned by key, not by position)."""
+    b = before.set_index(before.apply(lambda r: row_key(table, r), axis=1))[column]
+    a = after.set_index(after.apply(lambda r: row_key(table, r), axis=1))[column]
+    b = b[~b.index.duplicated(keep="first")]  # a repeated PO line: compare its first copy
+    a = a[~a.index.duplicated(keep="first")]
+    common = b.index.intersection(a.index)
+    old, new = b.loc[common], a.loc[common]
+    differs = ~((old == new) | (old.isna() & new.isna()))
+    return [entry(table, k, column, kind, old[k], new[k]) for k in common[differs.to_numpy()]]
+
+
+def master_of_legacy(before: pd.DataFrame, after: pd.DataFrame) -> dict[str, str]:
+    """Each new legacy part number -> the catalog part with the same configuration."""
+    fields = [
+        "product_family",
+        *sorted({f for n in families.NORTH for f in families.FAMILIES[n].FIELDS}),
+    ]
+    finished = before[before["item_type"] == "finished"]  # components have no config
+    signature = finished.set_index(joined(finished[fields]))["part_number"]
+    new = after[~after["part_number"].isin(before["part_number"])]
+    return dict(zip(new["part_number"], joined(new[fields]).map(signature), strict=True))
+
+
+def joined(df: pd.DataFrame) -> pd.Series:
+    return df.apply(lambda col: col.map(lambda v: "" if pd.isna(v) else str(v))).agg(
+        "|".join, axis=1
+    )
+
+
+def add_mess(
+    tables: dict[str, pd.DataFrame], rng, ledger: list[dict] | None = None
+) -> dict[str, pd.DataFrame]:
+    """Apply all deliberate mess to clean tables; record every planted error in `ledger`.
+
+    The ledger is built by comparing each table just before and after each step, so the
+    mess functions (and their random draws) are exactly the ones used before Step 4d.
+    """
     t = dict(tables)
-    t["items"], t["jobs"] = add_duplicate_parts(t["items"], t["jobs"], rng)
-    t["jobs"] = add_quote_rows(t["jobs"], rng)
-    t["jobs"] = add_cancelled(t["jobs"], rng)
-    t["jobs"] = add_outliers(t["jobs"], rng)
-    t["boms"] = mix_units(t["boms"], rng)
-    t["purchase_orders"] = add_repeated_pos(t["purchase_orders"], rng)
-    t["purchase_orders"] = add_unknown_supplier(t["purchase_orders"], rng)
+    log = ledger if ledger is not None else []
+
+    items, jobs = t["items"], t["jobs"]
+    t["items"], t["jobs"] = add_duplicate_parts(items, jobs, rng)
+    master = master_of_legacy(items, t["items"])
+    for legacy, true_part in master.items():
+        log.append(entry("items", legacy, "part_number", "legacy_part_number", true_part, legacy))
+    log += changed_cells("jobs", jobs, t["jobs"], "part_number", "job_moved_to_legacy_part")
+
+    jobs = t["jobs"]
+    t["jobs"] = add_quote_rows(jobs, rng)
+    for _, row in t["jobs"][~t["jobs"]["job_id"].isin(jobs["job_id"])].iterrows():
+        log.append(entry("jobs", row["job_id"], "status", "quote_row_in_jobs", None, "quote"))
+
+    jobs = t["jobs"]
+    t["jobs"] = add_cancelled(jobs, rng)
+    log += changed_cells("jobs", jobs, t["jobs"], "status", "cancelled_partial_cost")
+
+    jobs = t["jobs"]
+    t["jobs"] = add_outliers(jobs, rng)
+    log += changed_cells("jobs", jobs, t["jobs"], "actual_unit_cost", "x10_typo")
+
+    boms = t["boms"]
+    t["boms"] = mix_units(boms, rng)
+    log += changed_cells("boms", boms, t["boms"], "uom", "kg_recorded_as_lb")
+
+    pos = t["purchase_orders"]
+    t["purchase_orders"] = add_repeated_pos(pos, rng)
+    for po in t["purchase_orders"]["po_number"][t["purchase_orders"]["po_number"].duplicated()]:
+        log.append(entry("purchase_orders", po, None, "repeated_po_line", None, po))
+    pos = t["purchase_orders"]
+    t["purchase_orders"] = add_unknown_supplier(pos, rng)
+    log += changed_cells("purchase_orders", pos, t["purchase_orders"], "supplier_id",
+                         "unknown_supplier")  # fmt: skip
+
     for name, columns in MISSING_COLUMNS.items():
-        t[name] = add_missing(t[name], columns, rng)
+        before = t[name]
+        t[name] = add_missing(before, columns, rng)
+        for column in columns:
+            log += [
+                e for e in changed_cells(name, before, t[name], column, "blank_value")
+                if e["corrupted"] is None
+            ]  # fmt: skip
     return t
 
 
@@ -860,7 +966,11 @@ def build_world(
     truth = truth_tables(world, jobs, customers)
     truth["meta"] = pd.DataFrame({"seed": [seed], "n_jobs": [n_jobs]})
     if messy:
-        tables = add_mess(tables, np.random.default_rng([seed, 1]))
+        ledger: list[dict] = []
+        tables = add_mess(tables, np.random.default_rng([seed, 1]), ledger)
+        truth["ledger"] = pd.DataFrame(
+            ledger, columns=list(entry("jobs", "", "", "x10_typo", 1, 1))
+        )
     return tables, truth
 
 

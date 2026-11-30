@@ -45,6 +45,7 @@ def main() -> None:
     commands.add_parser("forge-oracle", help="eval: model vs the generator's oracles")
     commands.add_parser("onboard-quebec", help="eval: onboard the acquired plant's workbook")
     commands.add_parser("eval-intake", help="eval: rules vs Claude on generated RFQ emails")
+    commands.add_parser("eval-foundation", help="eval: Foundation per error kind vs the ledger")
 
     # Workforce
     rep = commands.add_parser("reprice", help="re-check open quotes after a copper move")
@@ -79,6 +80,10 @@ def main() -> None:
         from quote_desk.generate import world_check
 
         world_check.check(tuple(args.seed) if args.seed else world_check.SEEDS)
+    elif args.command == "eval-foundation":
+        from quote_desk.evals.foundation_ledger import evaluate
+
+        evaluate()
     elif args.command == "profile":
         from quote_desk.foundation.cli import profile_command
 

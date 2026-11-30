@@ -98,6 +98,53 @@ def make_articles(rng: np.random.Generator) -> tuple[list[dict], dict[str, dict]
     return articles, configs
 
 
+USD_SHARE = 0.03  # orders a clerk priced in US dollars (a US customer's PO)
+LATE_SHARE = 0.03  # orders typed into the system 2-6 months after the quote
+ENTRY_DAYS = (0, 6)  # normally entered within a week
+
+
+def plant_currency_and_late_entry(cmd: pd.DataFrame, rng) -> tuple[list[str], list[str]]:
+    """Two new kinds of mess (Step 4d), drawn after the older ones so those stay identical.
+
+    - currency mix: a `devise` column, CAD on most rows; on ~3% the price (and cost) are
+      in US dollars while the price column is still called `..._cad`;
+    - late entry: a `date_saisie` column (when the order was typed in), normally within a
+      week of the quote; ~3% were typed 2-6 months later, so a monthly export would
+      deliver them after their month had been reported.
+    """
+    n = len(cmd)
+    cmd["devise"] = "CAD"
+    usd = np.flatnonzero(rng.random(n) < USD_SHARE)
+    cmd.loc[usd, "devise"] = "USD"
+    for col in ("prix_unitaire_cad", "cout_reel_cad"):
+        cmd.loc[usd, col] = (cmd.loc[usd, col] / CAD_PER_USD).round(2)
+    submitted = pd.to_datetime(cmd["date_soumission"])
+    delay = rng.integers(*ENTRY_DAYS, n)
+    late = np.flatnonzero(rng.random(n) < LATE_SHARE)
+    delay[late] = rng.integers(60, 181, len(late))
+    entered = (submitted + pd.to_timedelta(delay, "D")).clip(upper=pd.Timestamp(config.AS_OF))
+    cmd["date_saisie"] = entered.dt.strftime("%Y-%m-%d")
+    return list(cmd.loc[usd, "no_commande"]), list(cmd.loc[late, "no_commande"])
+
+
+def ledger_rows(cmd, blanks, repeat, orphan, usd, late) -> list[dict]:
+    """Every planted error of the workbook, in the same form as the North ledger."""
+
+    def row(key, column, kind, detected_by):
+        return {"source": "quebec_export", "table": "commandes", "key": key, "column": column,
+                "kind": kind, "detected_by": detected_by}  # fmt: skip
+
+    ids = cmd["no_commande"]
+    return (
+        [row(ids[int(b)], "prix_unitaire_cad", "blank_value", "none (left for Forge)")
+         for b in blanks]
+        + [row(ids[repeat], None, "repeated_order", "repeated primary key"),
+           row(ids[orphan], "no_client", "unknown_client", "orphan reference")]
+        + [row(k, "prix_unitaire_cad", "currency_mix", "none yet (Step 5 mapping)") for k in usd]
+        + [row(k, "date_saisie", "late_entry", "none yet (Step 5 incidents)") for k in late]
+    )  # fmt: skip
+
+
 def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
     """The three tables (clients, articles, commandes) and the answer key."""
     rng = np.random.default_rng([seed, 7])
@@ -171,6 +218,7 @@ def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
     repeat = int(rng.integers(len(cmd)))
     orphan = int(rng.integers(len(cmd)))
     cmd.loc[orphan, "no_client"] = "QC-CL-999"
+    usd, late = plant_currency_and_late_entry(cmd, rng)
     tables["commandes"] = pd.concat([cmd, cmd.iloc[[repeat]]], ignore_index=True)
 
     truth = {
@@ -185,7 +233,10 @@ def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
             "blank_prices": [cmd.loc[int(b), "no_commande"] for b in blanks],
             "repeated_order": cmd.loc[repeat, "no_commande"],
             "orphan_order": cmd.loc[orphan, "no_commande"],
+            "usd_orders": usd,  # priced in US dollars although the column says CAD
+            "late_entries": late,  # typed in months after the quote
         },
+        "ledger": ledger_rows(cmd, blanks, repeat, orphan, usd, late),
         "articles": configs,  # the English configuration behind each article (evals only)
         "currency": "CAD",
         "cad_per_usd": CAD_PER_USD,
