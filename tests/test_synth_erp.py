@@ -3,7 +3,7 @@ import sqlite3
 import pandas as pd
 import pytest
 
-from quote_desk.generate import synth_erp
+from quote_desk.generate import families, synth_erp
 
 TABLES = {
     "customers", "items", "boms", "routings", "jobs",
@@ -96,7 +96,8 @@ def test_duplicate_parts_share_a_config(messy):
     finished = messy["items"].query("item_type == 'finished'")
     legacy = finished[finished["part_number"].str.startswith("L")]
     assert len(legacy) > 0
-    config_cols = ["product_family", *synth_erp.TRANSFORMER_FIELDS, *synth_erp.ENCLOSURE_FIELDS]
+    fields = {f for n in families.NORTH for f in families.FAMILIES[n].FIELDS}
+    config_cols = ["product_family", *sorted(fields)]
     dupes = finished[config_cols].astype(str).duplicated(keep=False)
     assert dupes.sum() == 2 * len(legacy)
     assert messy["jobs"]["part_number"].isin(legacy["part_number"]).any()

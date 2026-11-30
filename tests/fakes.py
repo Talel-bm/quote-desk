@@ -38,7 +38,8 @@ def history() -> pd.DataFrame:
             "winding": winding,
             "quote_date": "2025-01-15",
             "actual_unit_cost": cost,
-            "actual_material_cost": cost * 0.5,
+            "actual_material_cost": cost * 0.5,  # one unit per job: half material
+            "quantity": 1,
             "is_outlier": 0,
             "description": f"XFMR {kva}KVA {winding}",
         }

@@ -23,10 +23,11 @@ COVERAGE = 0.8
 CAL_SHARE = 0.25  # the most recent quarter of the training rows calibrates the range
 MIN_GROUP_CAL = 100  # a family needs this many calibration rows for its own adjustment
 
-NUMERIC = ["kva", "primary_v", "phase", "k_factor", "gauge", "quantity", "log_should_cost",
-           "material_share", "metal_trend_3m"]  # fmt: skip
+OPTION_NUMERIC = ["kva", "primary_v", "phase", "k_factor", "gauge", "amps", "circuits"]
+NUMERIC = [*OPTION_NUMERIC, "quantity", "log_should_cost", "material_share", "metal_trend_3m"]
 CATEGORICAL = ["product_family", "secondary_v", "winding", "enclosure", "efficiency", "size",
-               "finish", "nema_rating", "segment", "customer_id"]  # fmt: skip
+               "finish", "nema_rating", "voltage", "main_device", "bus_material", "mounting",
+               "segment", "customer_id"]  # fmt: skip
 # The shop's open backlog per work center on the quote date (forge/backlog.py): one
 # column per work center the ERP lists, so no work-center id is written here.
 BACKLOG_PREFIX = "backlog_"
@@ -44,14 +45,22 @@ def metal_trend(prices: pd.DataFrame, metal: str, month: str) -> float:
     return float(series.iloc[-1] / series.iloc[-4] - 1)
 
 
+def main_metal(df: pd.DataFrame) -> pd.Series:
+    """The metal that moves a row's cost most: the winding (transformers), the bus
+    (panelboards), else steel."""
+    metal = df["winding"].astype("string").fillna(df.get("bus_material", pd.Series(
+        pd.NA, index=df.index, dtype="string")).astype("string"))  # fmt: skip
+    return metal.where(metal.isin(["copper", "aluminum"]), "electrical_steel")
+
+
 def features(df: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
     """Model inputs from rows that already carry should-cost columns."""
     X = pd.DataFrame(index=df.index)
-    for col in ["kva", "primary_v", "phase", "k_factor", "gauge", "quantity"]:
+    for col in [*OPTION_NUMERIC, "quantity"]:
         X[col] = pd.to_numeric(df.get(col), errors="coerce")
     X["log_should_cost"] = np.log(df["should_cost"])
     X["material_share"] = df["sc_material"] / df["should_cost"]
-    metal = df["winding"].where(df["winding"].isin(["copper", "aluminum"]), "electrical_steel")
+    metal = main_metal(df)
     X["metal_trend_3m"] = [
         metal_trend(prices, m, str(d)[:7]) for m, d in zip(metal, df["quote_date"], strict=True)
     ]
@@ -59,7 +68,8 @@ def features(df: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
     for col in backlog:
         X[col] = pd.to_numeric(df[col], errors="coerce")
     for col in CATEGORICAL:
-        X[col] = df[col].astype("string").fillna("none").astype("category")
+        values = df[col] if col in df.columns else pd.Series(pd.NA, index=df.index)
+        X[col] = values.astype("string").fillna("none").astype("category")  # absent = none
     return X[NUMERIC + backlog + CATEGORICAL]
 
 

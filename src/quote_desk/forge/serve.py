@@ -22,7 +22,9 @@ from quote_desk.forge.model import CostModel, features, predict_costs
 from quote_desk.forge.should_cost import Planning, should_cost
 
 OPTION_COLUMNS = ["kva", "primary_v", "secondary_v", "phase", "winding", "k_factor",
-                  "enclosure", "efficiency", "size", "gauge", "finish", "nema_rating"]  # fmt: skip
+                  "enclosure", "efficiency", "size", "gauge", "finish", "nema_rating",
+                  "amps", "voltage", "circuits", "main_device", "bus_material",
+                  "mounting"]  # fmt: skip
 FEATURE_NAMES = {  # model features in plain words, for the "what moved the estimate" list
     "log_should_cost": "size and materials",
     "quantity": "quantity",
@@ -43,6 +45,12 @@ FEATURE_NAMES = {  # model features in plain words, for the "what moved the esti
     "finish": "finish",
     "nema_rating": "NEMA rating",
     "product_family": "product family",
+    "amps": "amp rating",
+    "voltage": "voltage",
+    "circuits": "circuits",
+    "main_device": "main breaker or lugs",
+    "bus_material": "bus material",
+    "mounting": "mounting",
 }
 
 

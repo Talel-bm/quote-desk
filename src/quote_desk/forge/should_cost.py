@@ -21,7 +21,10 @@ import pandas as pd
 
 from quote_desk.forge.backlog import Backlog, add_backlog
 
-METAL_OF = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel"}
+# Customer: "copper wire and copper bus are bought on the copper index, aluminum strip and
+# bus on the aluminum index, core steel on the electrical-steel index."
+METAL_OF = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel",
+            "BUS-CU": "copper", "BUS-AL": "aluminum"}  # fmt: skip
 
 
 @dataclass
@@ -40,11 +43,20 @@ def fill_missing_quantities(items: pd.DataFrame, boms: pd.DataFrame) -> pd.DataF
     """Fill blank BOM quantities (Foundation leaves missing values to Forge).
 
     A missing quantity takes the median quantity of the same component on parts of the
-    same size (same kVA for transformers, same box size for enclosures); if none, the
+    same size (kVA for transformers, box size for enclosures, amps and circuits for
+    panelboards, whose breaker count follows the circuits: audit 4c B4);
+    if none, the
     median over all parts of the family. The number filled is kept in `filled`.
     """
     size = items.set_index("part_number")
-    key = size["kva"].astype("string").fillna(size["size"].astype("string"))
+    blank = pd.Series(pd.NA, index=size.index)
+    amps = size["amps"] if "amps" in size.columns else blank
+    circuits = size["circuits"] if "circuits" in size.columns else blank  # breakers follow it
+    key = (
+        size["kva"].astype("string")
+        .fillna(size["size"].astype("string"))
+        .fillna(amps.astype("string") + "A-" + circuits.astype("string") + "C")
+    )  # fmt: skip
     out = boms.assign(
         size_key=boms["parent_part"].map(key),
         family=boms["parent_part"].map(size["product_family"]),

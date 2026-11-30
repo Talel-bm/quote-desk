@@ -1,39 +1,43 @@
 [
   {
     "context": {
-      "hit_rate": 0.498,
+      "hit_rate": 0.5180555555555556,
       "late_causes": {
-        "late parts": 87,
-        "late parts and shop backlog": 58,
-        "on time": 957,
-        "shop backlog": 392
+        "late parts": 99,
+        "late parts and shop backlog": 51,
+        "on time": 1482,
+        "shop backlog": 233
       },
       "load_mean": {
-        "WC-ASSY": 0.899,
-        "WC-CORE": 0.937,
-        "WC-FAB": 0.681,
-        "WC-TEST": 0.863,
-        "WC-WIND": 0.953
+        "WC-ASSY": 0.804,
+        "WC-CORE": 0.806,
+        "WC-FAB": 0.728,
+        "WC-TEST": 0.802,
+        "WC-WIND": 0.818,
+        "WC-WIRE": 0.916
       },
       "load_p90": {
         "WC-ASSY": 1.25,
         "WC-CORE": 1.25,
         "WC-FAB": 1.25,
         "WC-TEST": 1.25,
-        "WC-WIND": 1.25
+        "WC-WIND": 1.25,
+        "WC-WIRE": 1.25
       },
-      "loss_making_won": 0.23108952116585704,
+      "loss_making_won": 0.15965008201202843,
       "median_lead_days": {
-        "enclosure": 21.0,
-        "transformer": 51.0
+        "enclosure": 18.0,
+        "panelboard": 45.0,
+        "transformer": 42.0
       },
-      "shipped_by_promise": 0.6426092990978487,
+      "shipped_by_promise": 0.7938764352104976,
       "weeks_over_100pct": {
-        "WC-ASSY": 0.565,
-        "WC-CORE": 0.649,
-        "WC-FAB": 0.227,
-        "WC-TEST": 0.526,
-        "WC-WIND": 0.649
+        "WC-ASSY": 0.364,
+        "WC-CORE": 0.403,
+        "WC-FAB": 0.253,
+        "WC-TEST": 0.364,
+        "WC-WIND": 0.416,
+        "WC-WIRE": 0.604
       }
     },
     "invariants": {
@@ -44,111 +48,131 @@
       "ship_after_order": true
     },
     "leadtime": {
-      "gain": 0.22111357534730203,
-      "mae_family_median": 20.88382687927107,
-      "mae_lightgbm": 16.266129251061354,
-      "n_test": 439,
-      "n_train": 1002
+      "gain": 0.07584979547357762,
+      "mae_family_median": 8.29392446633826,
+      "mae_lightgbm": 7.664831991893201,
+      "n_test": 609,
+      "n_train": 1220
     },
     "pass": {
       "invariants": true,
       "lead_time_order": true,
-      "leadtime_learnability": true,
+      "leadtime_learnability": false,
       "supplier_on_time": true
     },
     "seed": 42,
     "supplier": {
-      "disruption_lines": 13,
-      "n": 4699,
+      "disruption_lines": 24,
+      "n": 6143,
       "per_supplier": {
         "S101": {
-          "n": 163,
-          "on_time": 0.939
+          "n": 300,
+          "on_time": 0.85
         },
         "S102": {
-          "n": 47,
-          "on_time": 0.851
+          "n": 117,
+          "on_time": 0.88
         },
         "S103": {
-          "n": 63,
-          "on_time": 0.905
+          "n": 128,
+          "on_time": 0.844
         },
         "S104": {
-          "n": 341,
-          "on_time": 0.827
+          "n": 164,
+          "on_time": 0.872
         },
         "S105": {
-          "n": 244,
-          "on_time": 0.857
-        },
-        "S106": {
-          "n": 505,
-          "on_time": 0.816
-        },
-        "S107": {
-          "n": 176,
-          "on_time": 0.892
-        },
-        "S108": {
-          "n": 179,
-          "on_time": 0.86
-        },
-        "S109": {
-          "n": 896,
-          "on_time": 0.867
-        },
-        "S110": {
-          "n": 591,
-          "on_time": 0.893
-        },
-        "S111": {
-          "n": 908,
+          "n": 120,
           "on_time": 0.858
         },
+        "S106": {
+          "n": 476,
+          "on_time": 0.922
+        },
+        "S107": {
+          "n": 182,
+          "on_time": 0.918
+        },
+        "S108": {
+          "n": 191,
+          "on_time": 0.89
+        },
+        "S109": {
+          "n": 1140,
+          "on_time": 0.863
+        },
+        "S110": {
+          "n": 724,
+          "on_time": 0.931
+        },
+        "S111": {
+          "n": 1088,
+          "on_time": 0.835
+        },
         "S112": {
-          "n": 586,
-          "on_time": 0.913
+          "n": 774,
+          "on_time": 0.835
+        },
+        "S113": {
+          "n": 195,
+          "on_time": 0.903
+        },
+        "S114": {
+          "n": 137,
+          "on_time": 0.869
+        },
+        "S115": {
+          "n": 245,
+          "on_time": 0.837
+        },
+        "S116": {
+          "n": 162,
+          "on_time": 0.753
         }
       },
-      "pooled": 0.8689082783570973,
-      "silent_share_of_slips": 0.5505443234836703
+      "pooled": 0.8665147322155299,
+      "silent_share_of_slips": 0.4369158878504673
     }
   },
   {
     "context": {
-      "hit_rate": 0.5366666666666666,
+      "hit_rate": 0.5236111111111111,
       "late_causes": {
-        "late parts": 94,
-        "late parts and shop backlog": 141,
-        "on time": 671,
-        "shop backlog": 704
+        "late parts": 99,
+        "late parts and shop backlog": 31,
+        "on time": 1466,
+        "shop backlog": 289
       },
       "load_mean": {
-        "WC-ASSY": 0.989,
-        "WC-CORE": 0.939,
-        "WC-FAB": 0.794,
-        "WC-TEST": 0.918,
-        "WC-WIND": 0.978
+        "WC-ASSY": 0.767,
+        "WC-CORE": 0.815,
+        "WC-FAB": 0.631,
+        "WC-TEST": 0.829,
+        "WC-WIND": 0.791,
+        "WC-WIRE": 0.868
       },
       "load_p90": {
         "WC-ASSY": 1.25,
         "WC-CORE": 1.25,
         "WC-FAB": 1.25,
         "WC-TEST": 1.25,
-        "WC-WIND": 1.25
+        "WC-WIND": 1.25,
+        "WC-WIRE": 1.25
       },
-      "loss_making_won": 0.15368991198375084,
+      "loss_making_won": 0.11461162411732755,
       "median_lead_days": {
-        "enclosure": 27.0,
-        "transformer": 61.0
+        "enclosure": 16.0,
+        "panelboard": 41.0,
+        "transformer": 47.0
       },
-      "shipped_by_promise": 0.45429925524712256,
+      "shipped_by_promise": 0.7762085822922324,
       "weeks_over_100pct": {
-        "WC-ASSY": 0.688,
-        "WC-CORE": 0.591,
-        "WC-FAB": 0.364,
-        "WC-TEST": 0.584,
-        "WC-WIND": 0.643
+        "WC-ASSY": 0.312,
+        "WC-CORE": 0.455,
+        "WC-FAB": 0.175,
+        "WC-TEST": 0.377,
+        "WC-WIND": 0.416,
+        "WC-WIRE": 0.545
       }
     },
     "invariants": {
@@ -159,11 +183,11 @@
       "ship_after_order": true
     },
     "leadtime": {
-      "gain": 0.037143216404179835,
-      "mae_family_median": 16.145124716553287,
-      "mae_lightgbm": 15.545442855333876,
-      "n_test": 441,
-      "n_train": 1036
+      "gain": 0.19688079725437835,
+      "mae_family_median": 7.533772652388797,
+      "mae_lightgbm": 6.050517486253258,
+      "n_test": 607,
+      "n_train": 1234
     },
     "pass": {
       "invariants": true,
@@ -173,97 +197,117 @@
     },
     "seed": 7,
     "supplier": {
-      "disruption_lines": 12,
-      "n": 5186,
+      "disruption_lines": 5,
+      "n": 6385,
       "per_supplier": {
         "S101": {
-          "n": 259,
-          "on_time": 0.911
-        },
-        "S102": {
-          "n": 81,
-          "on_time": 0.938
-        },
-        "S103": {
-          "n": 83,
-          "on_time": 0.867
-        },
-        "S104": {
-          "n": 361,
-          "on_time": 0.842
-        },
-        "S105": {
-          "n": 204,
+          "n": 119,
           "on_time": 0.882
         },
+        "S102": {
+          "n": 39,
+          "on_time": 0.872
+        },
+        "S103": {
+          "n": 44,
+          "on_time": 0.841
+        },
+        "S104": {
+          "n": 416,
+          "on_time": 0.832
+        },
+        "S105": {
+          "n": 229,
+          "on_time": 0.86
+        },
         "S106": {
-          "n": 594,
-          "on_time": 0.83
+          "n": 500,
+          "on_time": 0.876
         },
         "S107": {
-          "n": 201,
-          "on_time": 0.861
+          "n": 152,
+          "on_time": 0.901
         },
         "S108": {
-          "n": 187,
-          "on_time": 0.861
+          "n": 185,
+          "on_time": 0.805
         },
         "S109": {
-          "n": 970,
-          "on_time": 0.862
+          "n": 1158,
+          "on_time": 0.891
         },
         "S110": {
-          "n": 637,
-          "on_time": 0.81
+          "n": 727,
+          "on_time": 0.908
         },
         "S111": {
-          "n": 918,
-          "on_time": 0.924
+          "n": 1118,
+          "on_time": 0.925
         },
         "S112": {
-          "n": 691,
-          "on_time": 0.922
+          "n": 765,
+          "on_time": 0.878
+        },
+        "S113": {
+          "n": 240,
+          "on_time": 0.896
+        },
+        "S114": {
+          "n": 146,
+          "on_time": 0.932
+        },
+        "S115": {
+          "n": 336,
+          "on_time": 0.798
+        },
+        "S116": {
+          "n": 211,
+          "on_time": 0.782
         }
       },
-      "pooled": 0.8738912456613961,
-      "silent_share_of_slips": 0.48005908419497784
+      "pooled": 0.8809710258418167,
+      "silent_share_of_slips": 0.5340179717586649
     }
   },
   {
     "context": {
-      "hit_rate": 0.4513333333333333,
+      "hit_rate": 0.5144444444444445,
       "late_causes": {
-        "late parts": 66,
-        "late parts and shop backlog": 114,
-        "on time": 360,
-        "shop backlog": 814
+        "late parts": 129,
+        "late parts and shop backlog": 53,
+        "on time": 1340,
+        "shop backlog": 330
       },
       "load_mean": {
-        "WC-ASSY": 1.078,
-        "WC-CORE": 1.117,
-        "WC-FAB": 0.721,
-        "WC-TEST": 0.926,
-        "WC-WIND": 1.137
+        "WC-ASSY": 0.85,
+        "WC-CORE": 0.867,
+        "WC-FAB": 0.707,
+        "WC-TEST": 0.836,
+        "WC-WIND": 0.867,
+        "WC-WIRE": 0.884
       },
       "load_p90": {
         "WC-ASSY": 1.25,
         "WC-CORE": 1.25,
-        "WC-FAB": 1.25,
+        "WC-FAB": 1.243,
         "WC-TEST": 1.25,
-        "WC-WIND": 1.25
+        "WC-WIND": 1.25,
+        "WC-WIRE": 1.25
       },
-      "loss_making_won": 0.15384615384615385,
+      "loss_making_won": 0.13134657836644592,
       "median_lead_days": {
-        "enclosure": 38.0,
-        "transformer": 66.0
+        "enclosure": 18.0,
+        "panelboard": 42.0,
+        "transformer": 45.0
       },
-      "shipped_by_promise": 0.28846153846153844,
+      "shipped_by_promise": 0.7207505518763797,
       "weeks_over_100pct": {
-        "WC-ASSY": 0.825,
-        "WC-CORE": 0.838,
-        "WC-FAB": 0.247,
-        "WC-TEST": 0.617,
-        "WC-WIND": 0.877
+        "WC-ASSY": 0.474,
+        "WC-CORE": 0.494,
+        "WC-FAB": 0.214,
+        "WC-TEST": 0.435,
+        "WC-WIND": 0.487,
+        "WC-WIRE": 0.578
       }
     },
     "invariants": {
@@ -274,11 +318,11 @@
       "ship_after_order": true
     },
     "leadtime": {
-      "gain": 0.28763472594033057,
-      "mae_family_median": 38.702185792349724,
-      "mae_lightgbm": 27.570093188675454,
-      "n_test": 366,
-      "n_train": 882
+      "gain": 0.2396657230853857,
+      "mae_family_median": 8.078231292517007,
+      "mae_lightgbm": 6.142156148544928,
+      "n_test": 588,
+      "n_train": 1224
     },
     "pass": {
       "invariants": true,
@@ -288,60 +332,76 @@
     },
     "seed": 2026,
     "supplier": {
-      "disruption_lines": 6,
-      "n": 4392,
+      "disruption_lines": 16,
+      "n": 6415,
       "per_supplier": {
         "S101": {
-          "n": 233,
-          "on_time": 0.961
+          "n": 173,
+          "on_time": 0.89
         },
         "S102": {
-          "n": 82,
-          "on_time": 0.963
+          "n": 54,
+          "on_time": 0.889
         },
         "S103": {
-          "n": 67,
-          "on_time": 0.851
+          "n": 43,
+          "on_time": 0.86
         },
         "S104": {
-          "n": 295,
-          "on_time": 0.949
+          "n": 398,
+          "on_time": 0.912
         },
         "S105": {
-          "n": 168,
-          "on_time": 0.929
+          "n": 290,
+          "on_time": 0.848
         },
         "S106": {
-          "n": 503,
-          "on_time": 0.909
+          "n": 567,
+          "on_time": 0.806
         },
         "S107": {
-          "n": 149,
-          "on_time": 0.866
+          "n": 213,
+          "on_time": 0.883
         },
         "S108": {
-          "n": 189,
-          "on_time": 0.905
+          "n": 184,
+          "on_time": 0.788
         },
         "S109": {
-          "n": 783,
-          "on_time": 0.893
+          "n": 1123,
+          "on_time": 0.938
         },
         "S110": {
-          "n": 569,
-          "on_time": 0.905
+          "n": 726,
+          "on_time": 0.876
         },
         "S111": {
-          "n": 806,
-          "on_time": 0.867
+          "n": 1107,
+          "on_time": 0.927
         },
         "S112": {
-          "n": 548,
-          "on_time": 0.836
+          "n": 744,
+          "on_time": 0.914
+        },
+        "S113": {
+          "n": 178,
+          "on_time": 0.916
+        },
+        "S114": {
+          "n": 143,
+          "on_time": 0.888
+        },
+        "S115": {
+          "n": 292,
+          "on_time": 0.839
+        },
+        "S116": {
+          "n": 180,
+          "on_time": 0.789
         }
       },
-      "pooled": 0.8934426229508197,
-      "silent_share_of_slips": 0.5271966527196653
+      "pooled": 0.8901013250194856,
+      "silent_share_of_slips": 0.5313351498637602
     }
   }
 ]

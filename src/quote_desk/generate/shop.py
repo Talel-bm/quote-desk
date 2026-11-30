@@ -27,6 +27,7 @@ WORK_CENTERS = {
     "WC-ASSY": ("Assembly", 150.0),
     "WC-TEST": ("Test bay", 37.0),
     "WC-FAB": ("Sheet metal, weld and paint", 215.0),
+    "WC-WIRE": ("Wiring and bus assembly", 120.0),
 }
 OVERTIME_CAP = 0.25  # overtime up to 25% of regular hours per week
 OPERATION_WC = {
@@ -38,6 +39,10 @@ OPERATION_WC = {
     "cut and bend": "WC-FAB",
     "weld": "WC-FAB",
     "finish": "WC-FAB",
+    "box fab": "WC-FAB",
+    "bus assembly": "WC-WIRE",
+    "wiring": "WC-WIRE",
+    "breaker install": "WC-ASSY",
 }
 SHIP_DAYS_AFTER_FINISH = 3  # packing and pickup after the last operation's week ends
 
@@ -58,8 +63,15 @@ def is_shutdown(week: int) -> bool:
     return start <= christmas < start + pd.Timedelta(days=7)
 
 
-def regular_hours(wc: str, week: int) -> float:
-    return 0.0 if is_shutdown(week) else WORK_CENTERS[wc][1]
+def nominal_capacity() -> dict[str, float]:
+    """Regular weekly hours per work center before sizing on demand (tests, small worlds)."""
+    return {wc: hours for wc, (_, hours) in WORK_CENTERS.items()}
+
+
+def regular_hours(wc: str, week: int, capacity: dict[str, float] | None = None) -> float:
+    if is_shutdown(week):
+        return 0.0
+    return (capacity or nominal_capacity())[wc]
 
 
 @dataclass
@@ -80,6 +92,7 @@ class Shop:
     used_regular: dict = field(default_factory=lambda: defaultdict(float))
     used_overtime: dict = field(default_factory=lambda: defaultdict(float))
     bookings: dict = field(default_factory=lambda: defaultdict(list))  # job_id -> list
+    capacity: dict[str, float] = field(default_factory=nominal_capacity)  # regular h / week
 
     def book(self, job_id: str, wc: str, hours: float, first_week: int) -> int:
         """Book `hours` on `wc` from `first_week` on; return the week the work ends.
@@ -88,7 +101,7 @@ class Shop:
         """
         week, left = first_week, hours
         while True:
-            cap = regular_hours(wc, week)
+            cap = regular_hours(wc, week, self.capacity)
             free_regular = max(0.0, cap - self.used_regular[wc, week])
             free_overtime = max(0.0, cap * OVERTIME_CAP - self.used_overtime[wc, week])
             regular = min(left, free_regular)
@@ -123,7 +136,7 @@ class Shop:
         for wc in WORK_CENTERS:
             for week in range(first, first + weeks):
                 booked += self.used_regular[wc, week] + self.used_overtime[wc, week]
-                capacity += regular_hours(wc, week)
+                capacity += regular_hours(wc, week, self.capacity)
         return booked / capacity if capacity else 0.0
 
     def overtime_share(self, job_id: str) -> float:
@@ -149,7 +162,7 @@ class Shop:
                 {
                     "wc_id": wc,
                     "week_start": week_start(week).strftime("%Y-%m-%d"),
-                    "regular_capacity": regular_hours(wc, week),
+                    "regular_capacity": regular_hours(wc, week, self.capacity),
                     "regular_used": round(self.used_regular[wc, week], 2),
                     "overtime_used": round(self.used_overtime[wc, week], 2),
                 }
@@ -158,16 +171,17 @@ class Shop:
         )
 
 
-def work_centers_table() -> pd.DataFrame:
+def work_centers_table(capacity: dict[str, float] | None = None) -> pd.DataFrame:
     """The ERP's work-center master: name, regular weekly hours and the overtime cap."""
+    capacity = capacity or nominal_capacity()
     return pd.DataFrame(
         [
             {
                 "wc_id": wc,
                 "name": name,
-                "weekly_hours": hours,
-                "overtime_cap_hours": hours * OVERTIME_CAP,
+                "weekly_hours": capacity[wc],
+                "overtime_cap_hours": capacity[wc] * OVERTIME_CAP,
             }
-            for wc, (name, hours) in WORK_CENTERS.items()
+            for wc, (name, _) in WORK_CENTERS.items()
         ]
     )

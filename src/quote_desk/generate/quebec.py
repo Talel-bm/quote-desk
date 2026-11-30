@@ -2,6 +2,7 @@
 
     uv run quote-desk generate-quebec
 
+It builds switchboards and control panels, which North does not make (SPEC 1.1).
 One Excel workbook, the way an acquired plant would send it: French column names,
 prices in Canadian dollars, metric only, its own numbering, a title line above each
 table's headers, and a little mess (blank prices, a repeated order, an order for an
@@ -20,11 +21,24 @@ import pandas as pd
 from faker import Faker
 
 from quote_desk import config
-from quote_desk.generate import commodity, synth_erp
+from quote_desk.generate import commodity, families, synth_erp
 from quote_desk.generate import cost_model as cm
 
 CAD_PER_USD = 1.37  # synthetic, fixed (a real build would use FRED DEXCAUS)
-N_CLIENTS, N_SHARED, N_ORDERS, N_ITEMS = 30, 10, 250, 40
+N_CLIENTS, N_SHARED, N_ORDERS = 30, 10, 400
+# The plant builds what North does not (SPEC 1.1): switchboards and control panels.
+N_ARTICLES = {"switchboard": 30, "control_panel": 30}
+ORDERS_START, ORDER_DAYS = pd.Timestamp("2025-05-01"), 540  # ~18 months since acquisition
+QUANTITIES = {"switchboard": [1, 1, 1, 2], "control_panel": [1, 1, 2, 3, 4]}
+FAMILLE = {"switchboard": "tableau de distribution", "control_panel": "panneau de commande"}
+FR = {  # English option values -> how the Québec ERP writes them
+    "copper": "cuivre", "aluminum": "aluminium",
+    "main breaker": "disjoncteur principal", "main switch": "interrupteur principal",
+    "main lugs": "cosses principales",
+    "none": "aucun", "utility": "service public", "digital": "numérique",
+    "micro": "micro", "compact": "compact", "modular": "modulaire",
+    "7 in": "7 po", "15 in": "15 po",
+}  # fmt: skip
 TITLE = "Lakeshore Québec - extraction ERP du {date}"
 
 
@@ -38,6 +52,50 @@ def variant(name: str, rng: np.random.Generator) -> str:
         f"{name} (Québec)",
     ]
     return str(options[rng.integers(len(options))])
+
+
+def article_row(no: str, cfg: dict) -> dict:
+    """One Québec article: French family and option columns, blank where not relevant."""
+    sb = cfg["product_family"] == "switchboard"
+    fr = FR.get
+    return {
+        "no_article": no,
+        "famille": FAMILLE[cfg["product_family"]],
+        "description": families.module(cfg).description(cfg),
+        "amperage_a": cfg["sb_amps"] if sb else None,
+        "sections": cfg["sections"] if sb else None,
+        "barres": fr(cfg["bus_material"]) if sb else None,
+        "appareil_principal": fr(cfg["sb_main"]) if sb else None,
+        "mesurage": fr(cfg["metering"]) if sb else None,
+        "pouvoir_coupure_ka": cfg["kaic"] if sb else None,
+        "points_es": None if sb else cfg["io_points"],
+        "automate": None if sb else fr(cfg["plc_size"]),
+        "demarreurs": None if sb else cfg["starters"],
+        "variateurs": None if sb else cfg["drives"],
+        "ihm": None if sb else ("aucune" if cfg["hmi"] == "none" else fr(cfg["hmi"])),
+        "boitier": None if sb else cfg["panel_nema"],
+    }
+
+
+def make_articles(rng: np.random.Generator) -> tuple[list[dict], dict[str, dict]]:
+    """Unique switchboard and control-panel configurations, numbered the Québec way."""
+    articles: list[dict] = []
+    configs: dict[str, dict] = {}
+    seen: set[str] = set()
+    for family, target in N_ARTICLES.items():
+        letter = "S" if family == "switchboard" else "P"
+        count = 0
+        while count < target:
+            cfg = families.FAMILIES[family].sample(rng)
+            key = families.FAMILIES[family].part_number(cfg)
+            if key in seen:
+                continue
+            seen.add(key)
+            count += 1
+            no = f"QC-{letter}{len(articles) + 1:04d}"
+            configs[no] = cfg
+            articles.append(article_row(no, cfg))
+    return articles, configs
 
 
 def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
@@ -72,41 +130,22 @@ def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
             }
         )
 
-    catalog = north["items"][north["items"]["item_type"] == "finished"]
-    picked = catalog.sample(N_ITEMS, random_state=seed)
-    articles, configs = [], {}
-    for i, (_, item) in enumerate(picked.iterrows()):
-        no = f"QC-{'T' if item['product_family'] == 'transformer' else 'B'}{i + 1:04d}"
-        configs[no] = synth_erp.item_config(item)
-        transformer = item["product_family"] == "transformer"
-        articles.append(
-            {
-                "no_article": no,
-                "famille": "transformateur" if transformer else "boîtier",
-                "kva": item["kva"] if transformer else None,
-                "enroulement": {"copper": "cuivre", "aluminum": "aluminium"}.get(item["winding"])
-                if transformer
-                else None,
-                "dimensions_mm": None
-                if transformer
-                else "x".join(str(round(float(x) * 25.4)) for x in str(item["size"]).split("x")),
-            }
-        )
-
+    articles, configs = make_articles(rng)
     prices = commodity.load_prices(seed)
-    dates = pd.to_datetime("2025-06-01") + pd.to_timedelta(rng.integers(0, 500, N_ORDERS), "D")
+    dates = ORDERS_START + pd.to_timedelta(rng.integers(0, ORDER_DAYS, N_ORDERS), "D")
     orders = []
     for i, date in enumerate(sorted(dates)):
-        art = articles[rng.integers(N_ITEMS)]
-        qty = int(rng.choice([1, 2, 3, 5, 10]))
-        plan = cm.expected_unit_cost(
-            configs[str(art["no_article"])],
-            qty,
-            commodity.prices_on(prices, date),
-            synth_erp.years_since_start(date),
-        )["total"]
+        art = articles[rng.integers(len(articles))]
+        cfg = configs[str(art["no_article"])]
+        qty = int(rng.choice(QUANTITIES[cfg["product_family"]]))
+        index = commodity.prices_on(prices, date)
+        years = synth_erp.years_since_start(date)
+        plan = cm.expected_unit_cost(cfg, qty, index, years)["total"]
         price = plan * 1.3 * rng.lognormal(0, 0.08) * CAD_PER_USD
         won = rng.random() < 0.4
+        # Same hidden rules as North: supplier spread, normal and engineering labor noise,
+        # rework and overruns. Control panels carry the largest hidden labor variation.
+        actual = cm.actual_unit_cost(cfg, qty, index, rng, years)["total"] if won else None
         orders.append(
             {
                 "no_commande": f"QC-CMD-{i + 1:04d}",
@@ -116,9 +155,7 @@ def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
                 "date_soumission": date.strftime("%Y-%m-%d"),
                 "prix_unitaire_cad": round(price, 2),
                 "statut": "gagnée" if won else "perdue",
-                "cout_reel_cad": round(plan * rng.lognormal(0.05, 0.1) * CAD_PER_USD, 2)
-                if won
-                else None,
+                "cout_reel_cad": None if actual is None else round(actual * CAD_PER_USD, 2),
             }
         )
     tables = {
@@ -149,6 +186,7 @@ def build(seed: int = config.SEED) -> tuple[dict[str, pd.DataFrame], dict]:
             "repeated_order": cmd.loc[repeat, "no_commande"],
             "orphan_order": cmd.loc[orphan, "no_commande"],
         },
+        "articles": configs,  # the English configuration behind each article (evals only)
         "currency": "CAD",
         "cad_per_usd": CAD_PER_USD,
     }

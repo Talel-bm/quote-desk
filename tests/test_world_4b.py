@@ -105,7 +105,7 @@ def suppliers():
 
 
 def test_two_or_three_suppliers_per_component(suppliers):
-    assert len(suppliers) == 12
+    assert len(suppliers) == sum(n for _, n, _ in supply.COMPONENT_SUPPLY.values()) == 16
     counts = pd.Series([s.component for s in suppliers]).value_counts()
     assert counts.between(2, 3).all()
 
@@ -188,8 +188,8 @@ def test_po_quantity_matches_the_erp_bom_table(world):
     kg = po[po["uom"] == "kg"]
     expected = kg["qty_bom"] * kg["quantity"] * cm.SCRAP_FACTOR
     assert ((kg["qty"] - expected).abs() <= 0.05 + 0.005 * kg["quantity"] * 1.04 + 1e-9).all()
-    kits = po[po["uom"] == "ea"]
-    assert (kits["qty"] == kits["quantity"]).all()
+    pieces = po[po["uom"] == "ea"]  # kits and breakers: BOM pieces per unit x quantity
+    assert (pieces["qty"] == pieces["qty_bom"] * pieces["quantity"]).all()
 
 
 def test_quote_copies_carry_no_order_dates(messy):
@@ -254,21 +254,19 @@ def test_actual_material_is_what_the_suppliers_charged(world):
     jobs = jobs[~jobs["notes"].fillna("").str.contains("major")].head(30)
     items = tables["items"].set_index("part_number")
     prices = commodity.load_prices(7)
-    keys = {"CU-COND": "copper", "AL-COND": "aluminum", "ESTEEL": "electrical_steel",
-            "SHEET": "sheet"}  # fmt: skip
     index_explains = 0
     for _, job in jobs.iterrows():
         cfg = synth_erp.item_config(items.loc[job["part_number"]])
         index = dict(commodity.prices_on(prices, job["order_date"]))
-        paid, kit = dict(index), None
-        for _, line in tables["purchase_orders"].query("job_id == @job.job_id").iterrows():
-            if line["part_number"] in keys:
-                paid[keys[line["part_number"]]] = line["unit_price"]
-            else:
-                kit = line["unit_price"]
-        # PO prices are stored rounded to the cent, the cost from unrounded prices.
-        expected = cm.material_cost(cfg, paid, kit) * job["quantity"]
-        assert job["actual_material_cost"] == pytest.approx(expected, rel=3e-3)
+        lines = tables["purchase_orders"].query("job_id == @job.job_id")
+        paid = dict(zip(lines["part_number"], lines["unit_price"], strict=True))
+        # PO prices are stored rounded to the cent, the cost from unrounded prices: the
+        # true cost lies between the prices half a cent lower and higher (+ 1 cent rounding).
+        low = {p: v - 0.005 for p, v in paid.items()}
+        high = {p: v + 0.005 for p, v in paid.items()}
+        q, actual = job["quantity"], job["actual_material_cost"]
+        assert cm.material_cost(cfg, index, low) * q - 0.01 <= actual
+        assert actual <= cm.material_cost(cfg, index, high) * q + 0.01
         from_index = cm.material_cost(cfg, index) * job["quantity"]
         index_explains += abs(job["actual_material_cost"] / from_index - 1) < 3e-3
     assert index_explains < len(jobs) / 3

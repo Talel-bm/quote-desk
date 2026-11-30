@@ -14,7 +14,7 @@ def main() -> None:
         sub.add_argument(
             "--seed", type=int, default=None, help="random seed (default: config.SEED)"
         )
-        sub.add_argument("--jobs", type=int, default=3000, help="number of historical quotes")
+        sub.add_argument("--jobs", type=int, default=3600, help="number of historical quotes")
     world = commands.add_parser(
         "check-world", help="eval: suppliers, POs and shop vs the pre-registered bands"
     )

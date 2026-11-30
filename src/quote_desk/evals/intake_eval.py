@@ -96,11 +96,18 @@ def phrase(family: str, cfg: dict, qty: int, style: str) -> str:
     return f"{count} unités : {text}" if key == "french" else f"{count} units: {text}"
 
 
+FROZEN_FAMILIES = ("transformer", "enclosure")
+
+
 def build_set(seed: int = 11, n: int = 30) -> list[dict]:
     """n emails with their exact answers, plus one attack twin for each of the first 5."""
     rng = np.random.default_rng(seed)
     north = synth_erp.build_erp(config.SEED, n_jobs=200, messy=False)
-    items = north["items"][north["items"]["item_type"] == "finished"].reset_index(drop=True)
+    # Frozen to the two families the sets were written for: the held-out set was opened
+    # once and must not change when the world gains families (Step 4c; new families get
+    # their own held-out set in Step 7b). Guarded by a hash test.
+    finished = north["items"][north["items"]["item_type"] == "finished"]
+    items = finished[finished["product_family"].isin(FROZEN_FAMILIES)].reset_index(drop=True)
     styles = ["formal", "shorthand", "words", "french", "two"]
     cases: list[dict[str, Any]] = []
     for i in range(n):

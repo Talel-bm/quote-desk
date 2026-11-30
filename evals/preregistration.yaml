@@ -69,3 +69,23 @@ world_4b:
       It is run once and reported as is, next to both earlier runs (8.8% on the Step 6a
       world, 12.2% on the Step 4b world without the feature). If it fails, the README says
       so.
+
+world_4c:
+  committed: 2026-11-29, before any measured run of the Step 4c world
+  change: >
+    North adds panelboards (~20% of 3,600 quotes; breakers, copper/aluminum bus, a wiring
+    work center); shop hours sized on each world's own quoted demand (hit rate 0.5, load
+    0.88); Québec's workbook now holds switchboards and control panels (400 quotes).
+  pass:
+    world: "the world_4b rules, unchanged, on seeds 42, 7 and 2026"
+    forge: >
+      the forge backtest rules above (vs estimators, vs best baseline, pooled coverage),
+      unchanged, on the three North families. Per-family WAPE and coverage are reported
+      for each family with n >= 100, panelboards included, with no pass rule.
+    generator: "check-generator LightGBM time-split MAPE within 10-20%"
+    quebec: "onboard-quebec: keys 3/3, links 2/2, planted mess handled, shared clients 10/10"
+    intake: >
+      the intake eval's dev and held-out emails are byte-identical to Step 7a's (hash
+      test); the rules arm is re-scored for free; the Claude arm is NOT re-run on the
+      held-out set (opened once), its prompt now lists five families: re-measured in 7b.
+  if_fail: "reported as is next to the Step 4b numbers; nothing tuned on the measured seeds"

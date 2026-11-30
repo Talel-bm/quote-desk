@@ -51,8 +51,8 @@ def distance(request: dict[str, Any], job: pd.Series) -> float:
     for option, wanted in request.items():
         if wanted is None or option not in job.index or pd.isna(job[option]):
             continue
-        if option == "kva":
-            d += SIZE_WEIGHT * abs(math.log(float(wanted)) - math.log(float(job["kva"])))
+        if option in ("kva", "amps"):  # ratings compare on a log scale
+            d += SIZE_WEIGHT * abs(math.log(float(wanted)) - math.log(float(job[option])))
         elif option == "size":
             gap = math.log(box_volume(wanted)) - math.log(box_volume(job["size"]))
             d += SIZE_WEIGHT * abs(gap)
@@ -64,6 +64,8 @@ def distance(request: dict[str, Any], job: pd.Series) -> float:
 def adjusted_cost(job: pd.Series, prices: pd.DataFrame, today: str) -> float:
     """A past job's unit cost moved to today's metal price (unchanged if no metal index)."""
     cost = float(job["actual_unit_cost"])
+    # Only a transformer winding is a big enough share of material to move with its metal
+    # index; a panelboard's bus is ~3% of its material (audit 4c B3), so it is left alone.
     metal = job.get("winding")
     if metal not in ("copper", "aluminum"):
         return cost
@@ -71,7 +73,8 @@ def adjusted_cost(job: pd.Series, prices: pd.DataFrame, today: str) -> float:
     now = price_on(prices, metal, today)
     if not then or not now:
         return cost
-    share = float(job["actual_material_cost"]) / cost
+    # Material is recorded for the whole job, the unit cost per unit (audit 4c B3).
+    share = float(job["actual_material_cost"]) / float(job["quantity"]) / cost
     return cost * (1 + share * (now / then - 1))
 
 
@@ -82,7 +85,11 @@ def price_line(
     jobs = history[(history["product_family"] == line.family) & ~history["is_outlier"].astype(bool)]
     jobs = jobs.dropna(subset=["actual_unit_cost", "actual_material_cost"])
     if jobs.empty:
-        raise ValueError(f"no past jobs for family {line.family!r}")
+        # e.g. switchboards and control panels: built in Québec, no North job to compare
+        # with until cold start (Step 6b) -> the run stops and says an estimator prices it.
+        raise ValueError(
+            f"no past North jobs for family {line.family!r}: an estimator must price it"
+        )
     scored = jobs.assign(distance=[distance(line.config, job) for _, job in jobs.iterrows()])
     nearest = scored.sort_values(["distance", "quote_date"], ascending=[True, False]).head(k)
     similar = [

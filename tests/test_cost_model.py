@@ -121,8 +121,8 @@ def test_job_cost_uses_what_suppliers_charged():
            "finish": "powder gray", "nema_rating": "NEMA 1"}  # fmt: skip
     index = cm.job_unit_cost(cfg, 1, PRICES, 0.0, effort)
     sheet = PRICES["electrical_steel"] * cm.SHEET_STEEL_RATIO
-    paid = cm.job_unit_cost(cfg, 1, {**PRICES, "sheet": sheet * 1.1}, 0.0, effort,
-                            hardware_price=cm.HARDWARE_KITS["HW-S"] + 5)  # fmt: skip
+    charged = {"SHEET": sheet * 1.1, "HW-S": cm.HARDWARE_KITS["HW-S"] + 5}
+    paid = cm.job_unit_cost(cfg, 1, PRICES, 0.0, effort, paid=charged)
     kg = cm.materials(cfg)["sheet_kg"]
     expected = index["material"] + kg * sheet * 0.1 * cm.SCRAP_FACTOR + 5
     assert paid["material"] == pytest.approx(expected)
