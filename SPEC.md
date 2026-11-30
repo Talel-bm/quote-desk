@@ -506,6 +506,27 @@ purchase orders, weekly shop capacity; ship dates and overtime come out of the q
   Québec shop; `metal_trend_3m` treats a panelboard as copper/aluminum although its bus
   is ~3% of material.
 
+**Step 4d status (2026-11-30): part 1 done, merged; part 2 next.**
+- Done: `quote-desk fetch-series` (one-time FRED download, key only in `.env`, never in
+  errors; tested) and `data/raw/fred_series.csv` (11 series x 36 months, provenance in
+  `data/raw/README.md`). Error ledger: every planted North error recorded cell by cell
+  in truth (`ledger`: table, key, column, kind, original, corrupted, detected_by), built
+  by comparing each mess step before/after so the messy tables stay byte-identical.
+  `quote-desk eval-foundation` (Measured, seed 42): every recoverable North kind 1.0
+  (1,551 planted; 14 cells with lb + blank on the same cell reported apart: nothing to
+  recover). Expected: Foundation was built against this mess. Québec gains two kinds:
+  USD-priced rows in a "_cad" column and orders typed in 2-6 months late; onboarding
+  notices 0/15 and 0/18 (no rule yet: Step 5 mappings and incidents). Scoring fixes
+  found on the way (my eval, not Foundation): a legacy number can be the master (more
+  used); BOM lines move to the master key.
+- Part 2 (not started): feed the series into the world (A35SNO -> RFQ arrivals, wages
+  -> labor rate, delivery times -> slip pressure, wire/sheet/switchgear PPIs -> bus, wire,
+  sheet and breaker prices, DEXCAUS -> Québec); `copper_tariff_2025` scenario; small work
+  centers sized on at least the 75th percentile of weekly demand (audit 4c R1); full
+  `world-check` bands pre-registered, win/margin model calibrated on seed 42 only
+  (hit rate 20-50% per segment, loss-making < 8%, RFQs vs A35SNO > 0.5), confirmed on 7
+  and 2026; then every downstream eval re-run (rule since 4b). No audit run on part 1.
+
 ### Step 5. Foundation v2 (day 3, ~11 h)
 - Contracts as YAML (ODCS v3.2 subset + `customProperties`: mappings, identity, units,
   outlier groups, dataset filters, schema policy), validated by Pydantic; nothing is
