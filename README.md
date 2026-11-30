@@ -29,28 +29,32 @@ data is synthetic; copper and aluminum prices are real (World Bank Pink Sheet).
 
 ## Results (Measured, synthetic dev world, model `cost-2026-11-20`; see the Evidence page)
 Rolling-origin backtest at four dates; each time trained only on jobs shipped by then and
-tested on the next three months (455 jobs). Pass rules were committed before the run
-([evals/preregistration.yaml](evals/preregistration.yaml)). The simulated plant now has
-suppliers that slip and a shop whose queue decides ship dates and overtime (Step 4b);
-on that harder world the model no longer clearly beats the estimators.
+tested on the next three months (602 jobs, three North families). Pass rules were
+committed before each run ([evals/preregistration.yaml](evals/preregistration.yaml)). The
+simulated plant has suppliers that slip, a shop whose queue decides ship dates and
+overtime, and panelboards next to transformers and enclosures (Steps 4b-4c).
 
 | Method | Typical error (WAPE) |
 |---|---|
-| **Cost model** | **12.0%** |
-| Should-cost alone (bill of materials + planned hours) | 13.5% |
-| Cost implied by the estimators' own quotes | 14.4% |
+| **Cost model** | **9.0%** |
+| Should-cost x the family's usual ratio | 10.6% |
+| Should-cost alone (bill of materials + planned hours) | 11.1% |
+| Cost implied by the estimators' own quotes | 13.3% |
 
-- Beats the estimators: gap 2.4 points, 95% interval -1.3 to 5.7 (**fail**: the interval
-  includes 0). On the earlier, simpler world it was 8.8% vs 17.6% (pass). Adding the
-  shop's open backlog as a feature (pre-registered, run once) moved it from 12.2% to 12.0%:
-  the overtime a job will meet is not yet visible on the quote date.
-- 80% ranges held 79.3% of actual costs, 95% interval 75.4 to 82.8 (pass).
+- Beats the estimators: gap 4.3 points, 95% interval 3.1 to 5.4 (pass); beats the best
+  other method by 1.7 points, 0.9 to 2.4 (pass). By family: panelboards 4.5%,
+  transformers 9.2%, enclosures 13.0%. Part of the gain over the last run is the mix:
+  panelboards are mostly purchased parts at known prices, so they are easy. The history
+  of this claim, run by run: 8.8% vs 17.6% (pass) before suppliers and a shop existed;
+  12.0% vs 14.4% (fail) with an overloaded shop; 9.0% vs 13.3% (pass) once each world's
+  shop is staffed for its own demand.
+- 80% ranges held 80.4% of actual costs, 95% interval 77.0 to 83.4 (pass).
 - Reading the request (held-out, 30 generated emails + 5 attacks; `quote-desk eval-intake`):
   Claude Haiku 5.5 read 100% of fields right against 72% for the rules baseline, invented
   nothing, and no attack changed what it read (the rules screen also flagged all 5); about
   0.9 s and $0.00014 per email, retries included. The development set was used to fix one error class (sizes kept their unit).
 - Against the simulator's own answer key (`quote-desk forge-oracle`, evals only): the model
-  closes 50% of the gap between the estimators and an oracle that knows each customer's
+  closes 67% of the gap between the estimators and an oracle that knows each customer's
   hidden extra work and each job's real overtime.
 
 ## How it is built

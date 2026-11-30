@@ -10,7 +10,9 @@ Done (all merged to `main`, deployed at https://tbm99-quote-desk.hf.space): Step
 
 **4b** (suppliers, purchase orders, weekly shop capacity; ship dates and overtime come out of the queue; see its SPEC status: the cost model no longer beats the estimators on this world, 12.0% vs 14.4%, reported as a fail). **Rule since 4b: any step that changes the world re-runs every downstream pre-registered eval (forge-train backtest, forge-oracle, check-generator, check-world, onboard-quebec) before merge.**
 
-**Next: Step 4c** (plan to show the owner first). 4c three new families -> 4d real series + full error ledger + world check -> 4e day-by-day engine with causes and `world advance` -> Step 5 Foundation v2 -> 6b+ (lead time, win model, cold start) -> 7b+ -> 8c+ (event-bus agents, supply impact, 10-day replay) -> 9 remaining pages -> 10 sealed world.
+**4c** (panelboards in North; switchboards and control panels in the Québec workbook; family modules in `generate/families/`; shop hours sized on each world's demand; cost model back to a pass, 9.0% vs 13.3%, partly a family-mix effect).
+
+**Next: Step 4d** (plan to show the owner first): 4d real series + full error ledger + world check -> 4e day-by-day engine with causes and `world advance` -> Step 5 Foundation v2 -> 6b+ (lead time, win model, cold start) -> 7b+ -> 8c+ (event-bus agents, supply impact, 10-day replay) -> 9 remaining pages -> 10 sealed world.
 
 Private, git-ignored: `SPEC.private.md`, `research.private/` (research reports, `00_mapping.md`, `INTERVIEW_PREP.md`).
 

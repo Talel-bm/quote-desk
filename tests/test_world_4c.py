@@ -259,3 +259,82 @@ def test_back_panel_and_control_panel_are_not_panelboards():
         "enclosure"
     ]
     assert extract_lines("control panel 64 IO with 2 drives") == []
+
+
+# --- Never again: Step 4c audit ----------------------------------------------------------
+def test_adjusted_cost_uses_the_material_share_per_unit():
+    """Audit B3: job material / unit cost made the share ~ qty x the real share, so a
+    3-unit job's cost was moved ~3x as much as its metal moved."""
+    from quote_desk.forge.baseline import adjusted_cost
+
+    prices = pd.DataFrame(
+        {"month": ["2025-01", "2025-02"], "metal": ["copper", "copper"], "usd_per_kg": [10.0, 11.0]}
+    )
+    job = pd.Series({"actual_unit_cost": 1000.0, "actual_material_cost": 1200.0, "quantity": 3,
+                     "winding": "copper", "quote_date": "2025-01-15"})  # fmt: skip
+    # 400 of each unit's 1000 is material; copper +10% -> +40.
+    assert adjusted_cost(job, prices, "2025-02") == pytest.approx(1040.0)
+
+
+def test_a_panelboard_is_not_moved_with_its_small_copper_bus():
+    from quote_desk.forge.baseline import adjusted_cost
+
+    prices = pd.DataFrame(
+        {"month": ["2025-01", "2025-02"], "metal": ["copper", "copper"], "usd_per_kg": [10.0, 20.0]}
+    )
+    job = pd.Series(
+        {"actual_unit_cost": 1000.0, "actual_material_cost": 700.0, "quantity": 1,
+         "winding": None, "bus_material": "copper", "quote_date": "2025-01-15"}
+    )  # fmt: skip
+    assert adjusted_cost(job, prices, "2025-02") == 1000.0
+
+
+def test_blank_breaker_quantity_is_filled_from_boards_with_the_same_circuits():
+    """Audit B4: filled by amps only, an 84-circuit board got 34 breakers instead of 67."""
+    items = pd.DataFrame(
+        {
+            "part_number": ["A", "B", "C"],
+            "product_family": ["panelboard"] * 3,
+            "kva": [None] * 3,
+            "size": [None] * 3,
+            "amps": [800, 800, 800],
+            "circuits": [42, 84, 84],
+        }  # fmt: skip
+    )
+    boms = pd.DataFrame(
+        {
+            "parent_part": ["A", "B", "C"],
+            "component_part": ["BRK-B480"] * 3,
+            "qty": [34.0, 67.0, None],
+        }  # fmt: skip
+    )
+    filled = should_cost.fill_missing_quantities(items, boms)
+    assert filled.loc[2, "qty"] == 67.0
+
+
+def test_quebec_pieces_get_a_supplier_spread_too():
+    """Audit R2: only metal prices were spread, so a control panel (98% pieces) had
+    actual material = plan within 0.2%."""
+    cfg = {"product_family": "control_panel", "io_points": 64, "plc_size": "compact",
+           "starters": 4, "drives": 2, "hmi": "7 in", "panel_nema": "NEMA 12"}  # fmt: skip
+    prices = {"copper": 9.0, "aluminum": 2.5, "electrical_steel": 2.0}
+    rng = np.random.default_rng(0)
+    plan = cm.expected_unit_cost(cfg, 1, prices)["material"]
+    ratios = [cm.actual_unit_cost(cfg, 1, prices, rng)["material"] / plan for _ in range(400)]
+    assert np.std(ratios) > 0.03
+
+
+def test_panel_voltage_with_a_v_suffix_is_read():
+    (line,) = extract_lines("1 panelboard 225A 208Y/120V 42 circuit")
+    assert line["config"]["voltage"] == "208Y/120"
+
+
+def test_a_quebec_family_names_why_an_estimator_must_price_it():
+    from quote_desk.core.quote import RFQLine
+    from quote_desk.forge.baseline import price_line
+
+    history = pd.DataFrame(columns=["product_family", "is_outlier", "actual_unit_cost",
+                                    "actual_material_cost"])  # fmt: skip
+    with pytest.raises(ValueError, match="no past North jobs.*estimator"):
+        price_line(RFQLine(family="switchboard", quantity=1, config={}), history,
+                   pd.DataFrame(), "2026-10")  # fmt: skip

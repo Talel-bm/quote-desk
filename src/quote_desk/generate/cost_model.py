@@ -196,6 +196,8 @@ def actual_unit_cost(
     index prices instead of coming from purchase orders.
     """
     spread = rng.lognormal(0, SUPPLIER_SPREAD)
-    paid = {metal: price * spread for metal, price in prices.items()}
+    # Every component, pieces too (breakers, PLCs): Québec panels are mostly pieces
+    # (audit 4c R2: their material had no spread at all).
+    paid = {part: component_price(part, prices) * spread for part, _, _ in bom(cfg)}
     effort = draw_effort(cfg, rng, customer_factor)
-    return job_unit_cost(cfg, qty, paid, years, effort, overtime_share)
+    return job_unit_cost(cfg, qty, prices, years, effort, overtime_share, paid)

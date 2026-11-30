@@ -275,12 +275,15 @@ CONTRACT = Contract(
                     ["part_number"],
                     ["product_family", "kva", "winding"],
                     ["product_family", "size", "gauge"],
-                    ["product_family", "amps", "bus_material"],
+                    # Customer: "a panelboard's cost is mostly its breakers: compare by
+                    # amps, circuits and voltage" (audit 4c B2: amps + bus flagged 10%).
+                    ["product_family", "amps", "circuits", "voltage"],
+                    ["product_family", "circuits", "voltage"],
                     # Too few of that exact size and material: same family and size only,
                     # never the whole family for a size-driven product (Step 4c: 1000 kVA
                     # units fell back to the family median and looked 6x too dear).
                     ["product_family", "kva"],
-                    ["product_family", "amps"],
+                    ["product_family", "circuits"],
                     ["product_family"],
                 ],
             ),

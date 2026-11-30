@@ -438,6 +438,74 @@ purchase orders, weekly shop capacity; ship dates and overtime come out of the q
   arrivals (generator-internal, nothing reaches the ERP); a revised date has no
   announcement time; the shop has no capacity response besides overtime.
 
+**Step 4c status (2026-11-29): done** (three new families; the shop staffed for demand).
+- Decisions (owner): panelboards in North, switchboards and control panels in Québec
+  (SPEC 1.1; Québec's suppliers and shop wait for 4e); North 3,600 quotes; shop hours
+  sized on each world's quoted demand; only the usual blanks as mess for new columns.
+- Refactor first, gated: one module per family in `generate/families/` (FIELDS, sample,
+  part_number, description, materials, bom, routing, unusual_options, material_extra,
+  hardware_kit); every ERP and truth table byte-identical to main on seeds 42 and 7.
+- Panelboards: amps 100-800, voltage, phase, circuits, main breaker/lugs, Cu/Al bus,
+  mounting; ~20% of quotes (contractors most); breakers (branch by voltage class, main by
+  amps) from a slippier distributor group (on-time 0.74-0.86), bus bar on the metal
+  index; new work center WC-WIRE; promise 42 days. Suppliers now 16 (BUS and BRK groups).
+- Shop sizing: regular weekly hours = standard routing hours of all quotes x 0.5 hit
+  rate / history weeks / 0.88 load, rounded to 5 h (audit 4b R1); `make_jobs` draws the
+  quote stream first, then prices and queues it. Seed 42: WIND 400, CORE 225, ASSY 350,
+  TEST 70, FAB 400, WIRE 40 h (the reshuffled popularity weights doubled seed 42's
+  winding work versus 4b: exactly what sizing on demand absorbs).
+- Québec workbook: 60 articles (30 switchboards, 30 control panels), 400 quotes since
+  2025-05, French columns; costs from the same hidden rules, control panels with the
+  largest hidden labor variation (EXTRA_LABOR_SIGMA 0.30, switchboards 0.10).
+- Request side: Pydantic schemas for the 3 families; the rules reader reads panelboards;
+  the intake eval is frozen to transformer/enclosure with a hash test (byte-identical to
+  main); rules arm re-scored: dev 0.700, held-out 0.721, unchanged. The Claude arm was not
+  re-run (held-out opened once); its prompt now lists five families: re-measured in 7b.
+- Measured (pre-registered `world_4c`, committed before the run; dev world seed 42):
+
+  | | 4b (+ backlog) | 4c |
+  |---|---|---|
+  | model WAPE | 12.0% | **9.0%** (transformer 9.2, enclosure 13.0, panelboard 4.5) |
+  | estimators | 14.4% | 13.3% |
+  | beats estimators | fail | **pass** (gap 4.3, CI 3.1-5.4) |
+  | beats best baseline | fail | **pass** (should-cost x ratio 10.6%; gap 1.7, CI 0.9-2.4) |
+  | coverage | 79.3% | 80.4% (CI 77.0-83.4) pass |
+  | informed oracle / gap closed | 9.6% / 50% | 6.9% / 67% |
+
+  Reading: not a better model; a different world. A shop staffed for its demand means
+  less queue overtime (mean overtime share 0.07), and panelboards are easy (mostly
+  purchased parts at known standard prices). First run before the audit fixes: 9.2%,
+  same verdicts. check-generator: LightGBM 11.6% (band 10-20) pass, oracle 10.8%,
+  estimators 14.9%. onboard-quebec: 3/3 keys, 2/2 links, mess handled, 10/10.
+  check-world: on-time 0.867 / 0.881 / 0.890 pass; lead-time order pass; invariants pass;
+  lead-time learnability **fail** on 42 (8%) and 7 (just under 20%), pass on 2026 (24%):
+  a calmer shop leaves little lead-time variation except at WC-WIRE (audit R1). Recorded
+  for 4d (real demand series give busy and quiet spells), not tuned.
+- Bugs found while building (never-again tests): catalog rows hold amps as a float
+  (`BRK-M100.0`); North's component master listed Québec parts; Forge priced only three
+  metals on an index (copper bus would cost $0); a bare "panel" (back panel, control
+  panel) read as a panelboard; big transformers fell back to the whole-family outlier
+  group (size-only levels added); the intake eval would have picked new items.
+- Tests: `tests/test_world_4c.py` (41); mutation check 15 mutants, 14 killed, the one
+  survivor showed a wrong comment (family registry order does not drive the catalog).
+- Audit (one agent, read-only; each finding reproduced):
+
+  | Finding | Verdict |
+  |---|---|
+  | B3 similar-job metal adjustment used job material / unit cost (~qty x share; a $908 unit became $2,172), and moved panelboards with their small copper bus. Pre-existing, in the live fallback | **fixed**, never-again tests |
+  | B2 panelboards compared by amps + bus: 9.5% flagged vs 1-2% elsewhere | **fixed**: amps + circuits + voltage, then circuits + voltage (6.7%; the rest is main device and quantity, recorded) |
+  | B4 blank breaker quantities filled by amps, not circuits (34 vs 67) | **fixed**, never-again test |
+  | R2 Québec pieces (88-98% of material) had no supplier spread | **fixed**: the standalone draw spreads every component |
+  | N1 "208Y/120V" lost its voltage | **fixed**; other rule gaps (main circuit breaker, "cu bus") recorded for 7b |
+  | B1 a switchboard or control-panel line stops the whole request run | **recorded for 6b** (cold start prices them; partial pricing touches drafts, policy and the inbox); the reason now says an estimator must price it |
+  | R1 WC-WIRE over 100% in ~58% of weeks; 59% of panelboards ship after the promise | **recorded for 4d/4e** (size small centers on a high percentile; capacity response) |
+  | R3 the pooled gain is partly the new family mix | **fixed** in README and here |
+  | N2 impossible combinations (100 A, 84 circuits) pass the schema and price from a far item | **recorded for 7b** (cross-field validators) |
+  | N3 stale text: SPEC 4b's "12 suppliers" (true then), English descriptions in the French workbook, the New request sample subject | **recorded** (the sample text is a UI change: shown to the owner first) |
+- Known limits: breaker prices have no inflation or index; Québec costs exist without a
+  Québec shop; `metal_trend_3m` treats a panelboard as copper/aluminum although its bus
+  is ~3% of material.
+
 ### Step 5. Foundation v2 (day 3, ~11 h)
 - Contracts as YAML (ODCS v3.2 subset + `customProperties`: mappings, identity, units,
   outlier groups, dataset filters, schema policy), validated by Pydantic; nothing is

@@ -43,16 +43,19 @@ def fill_missing_quantities(items: pd.DataFrame, boms: pd.DataFrame) -> pd.DataF
     """Fill blank BOM quantities (Foundation leaves missing values to Forge).
 
     A missing quantity takes the median quantity of the same component on parts of the
-    same size (same kVA for transformers, box size for enclosures, amps for panelboards);
+    same size (kVA for transformers, box size for enclosures, amps and circuits for
+    panelboards, whose breaker count follows the circuits: audit 4c B4);
     if none, the
     median over all parts of the family. The number filled is kept in `filled`.
     """
     size = items.set_index("part_number")
-    amps = size["amps"] if "amps" in size.columns else pd.Series(pd.NA, index=size.index)
+    blank = pd.Series(pd.NA, index=size.index)
+    amps = size["amps"] if "amps" in size.columns else blank
+    circuits = size["circuits"] if "circuits" in size.columns else blank  # breakers follow it
     key = (
         size["kva"].astype("string")
         .fillna(size["size"].astype("string"))
-        .fillna(amps.astype("string") + "A")
+        .fillna(amps.astype("string") + "A-" + circuits.astype("string") + "C")
     )  # fmt: skip
     out = boms.assign(
         size_key=boms["parent_part"].map(key),
