@@ -8,6 +8,7 @@ def main() -> None:
 
     # Generate
     commands.add_parser("fetch-commodities", help="download real metal prices (one-time)")
+    commands.add_parser("fetch-series", help="download the real FRED series (one-time, key)")
     gen = commands.add_parser("generate", help="build data/generated/erp.sqlite")
     chk = commands.add_parser("check-generator", help="eval: how learnable is the cost data")
     for sub in (gen, chk):
@@ -58,6 +59,10 @@ def main() -> None:
         from quote_desk.generate.fetch_commodities import fetch
 
         fetch()
+    elif args.command == "fetch-series":
+        from quote_desk.generate.fetch_series import fetch as fetch_series
+
+        fetch_series()
     elif args.command in ("generate", "check-generator"):
         from quote_desk import config
 
