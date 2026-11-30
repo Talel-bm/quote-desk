@@ -15,7 +15,7 @@ from quote_desk.generate.families import (
     transformer,
 )
 
-# Order matters: the catalog samples families in this order (new ones go last).
+# The catalog samples families in `synth_erp.FAMILY_TARGETS` order, not this one.
 FAMILIES: dict[str, ModuleType] = {
     m.FAMILY: m for m in (transformer, enclosure, panelboard, switchboard, control_panel)
 }

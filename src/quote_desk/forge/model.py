@@ -68,7 +68,8 @@ def features(df: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
     for col in backlog:
         X[col] = pd.to_numeric(df[col], errors="coerce")
     for col in CATEGORICAL:
-        X[col] = df[col].astype("string").fillna("none").astype("category")
+        values = df[col] if col in df.columns else pd.Series(pd.NA, index=df.index)
+        X[col] = values.astype("string").fillna("none").astype("category")  # absent = none
     return X[NUMERIC + backlog + CATEGORICAL]
 
 

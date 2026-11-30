@@ -48,10 +48,11 @@ def fill_missing_quantities(items: pd.DataFrame, boms: pd.DataFrame) -> pd.DataF
     median over all parts of the family. The number filled is kept in `filled`.
     """
     size = items.set_index("part_number")
+    amps = size["amps"] if "amps" in size.columns else pd.Series(pd.NA, index=size.index)
     key = (
         size["kva"].astype("string")
         .fillna(size["size"].astype("string"))
-        .fillna(size["amps"].astype("string") + "A")
+        .fillna(amps.astype("string") + "A")
     )  # fmt: skip
     out = boms.assign(
         size_key=boms["parent_part"].map(key),

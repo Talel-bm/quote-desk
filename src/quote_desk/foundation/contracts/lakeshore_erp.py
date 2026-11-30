@@ -276,6 +276,11 @@ CONTRACT = Contract(
                     ["product_family", "kva", "winding"],
                     ["product_family", "size", "gauge"],
                     ["product_family", "amps", "bus_material"],
+                    # Too few of that exact size and material: same family and size only,
+                    # never the whole family for a size-driven product (Step 4c: 1000 kVA
+                    # units fell back to the family median and looked 6x too dear).
+                    ["product_family", "kva"],
+                    ["product_family", "amps"],
                     ["product_family"],
                 ],
             ),

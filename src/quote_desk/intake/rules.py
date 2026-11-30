@@ -23,7 +23,12 @@ QTY = re.compile(
 AMPS = re.compile(r"\b(100|125|225|400|600|800)\s*-?\s*(?:a|amps?)\b", re.I)
 CIRCUITS = re.compile(r"\b(18|24|30|42|54|66|84)\s*-?\s*(?:ckt|circuits?|cct|spaces?)\b", re.I)
 PANEL_VOLTS = re.compile(r"\b(120/240|208Y?/120|480Y?/277|600Y?/347)\b", re.I)
-PANEL = re.compile(r"panel\s*-?\s*board|\bpanel\b|\bpnlbd\b", re.I)
+# "panelboard", "pnlbd", or a bare "panel" right after an amp rating ("400 amp panel"):
+# a "back panel" (enclosure) or a "control panel" is not a panelboard.
+PANEL = re.compile(
+    r"panel\s*-?\s*boards?|\bpnlbd\b|\b(?:100|125|225|400|600|800)\s*-?\s*(?:a|amps?)\s+panels?\b",
+    re.I,
+)
 PHASE = re.compile(r"\b([13]|single|three)\s*-?\s*(?:ph|phase)\b", re.I)
 PHASE_WORDS = {"single": "1", "three": "3"}
 VOLTAGES = re.compile(r"\b(480|600|4160)\s*v?\s*(?:-|to|/|\s)\s*(208/120|480/277|600/347)", re.I)
