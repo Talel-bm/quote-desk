@@ -12,7 +12,7 @@ Done (all merged to `main`, deployed at https://tbm99-quote-desk.hf.space): Step
 
 **4c** (panelboards in North; switchboards and control panels in the Québec workbook; family modules in `generate/families/`; shop hours sized on each world's demand; cost model back to a pass, 9.0% vs 13.3%, partly a family-mix effect).
 
-**Next: Step 4d** (plan to show the owner first): 4d real series + full error ledger + world check -> 4e day-by-day engine with causes and `world advance` -> Step 5 Foundation v2 -> 6b+ (lead time, win model, cold start) -> 7b+ -> 8c+ (event-bus agents, supply impact, 10-day replay) -> 9 remaining pages -> 10 sealed world.
+**4d part 1** (FRED series fetched to `data/raw/fred_series.csv`; error ledger + `eval-foundation`; Québec currency mix and late entries). **Next: 4d part 2** (plan approved 2026-11-29, see SPEC 4d status: series into the world, tariff scenario, small work-center sizing, full world-check bands with calibration, re-run every eval, one audit), then 4e real series + full error ledger + world check -> 4e day-by-day engine with causes and `world advance` -> Step 5 Foundation v2 -> 6b+ (lead time, win model, cold start) -> 7b+ -> 8c+ (event-bus agents, supply impact, 10-day replay) -> 9 remaining pages -> 10 sealed world.
 
 Private, git-ignored: `SPEC.private.md`, `research.private/` (research reports, `00_mapping.md`, `INTERVIEW_PREP.md`).
 

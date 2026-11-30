@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr = SecretStr("")
     anthropic_model: str = "claude-haiku-5-5"
     llm_daily_limit: int = 300  # extractions per day on the public demo; then the rules model
+    fred_api_key: SecretStr = SecretStr("")  # one-time `fetch-series` only (free FRED key)
 
 
 settings = Settings()

@@ -1,0 +1,66 @@
+{
+  "kinds": {
+    "blank_value": {
+      "detected_by": "none (left for Forge)",
+      "handled": 776,
+      "planted": 776,
+      "recall": 1.0
+    },
+    "cancelled_partial_cost": {
+      "detected_by": "dataset filter",
+      "handled": 54,
+      "planted": 54,
+      "recall": 1.0
+    },
+    "job_moved_to_legacy_part": {
+      "detected_by": "remap to master",
+      "handled": 103,
+      "planted": 103,
+      "recall": 1.0
+    },
+    "kg_as_lb_and_blank": {
+      "detected_by": "unit conversion",
+      "handled": 0,
+      "planted": 14,
+      "recall": 0.0
+    },
+    "kg_recorded_as_lb": {
+      "detected_by": "unit conversion",
+      "handled": 410,
+      "planted": 410,
+      "recall": 1.0
+    },
+    "legacy_part_number": {
+      "detected_by": "identity merge",
+      "handled": 28,
+      "planted": 28,
+      "recall": 1.0
+    },
+    "quote_row_in_jobs": {
+      "detected_by": "dataset filter",
+      "handled": 93,
+      "planted": 93,
+      "recall": 1.0
+    },
+    "repeated_po_line": {
+      "detected_by": "repeated primary key",
+      "handled": 62,
+      "planted": 62,
+      "recall": 1.0
+    },
+    "unknown_supplier": {
+      "detected_by": "orphan reference",
+      "handled": 3,
+      "planted": 3,
+      "recall": 1.0
+    },
+    "x10_typo": {
+      "detected_by": "outlier review",
+      "handled": 8,
+      "planted": 8,
+      "recall": 1.0
+    }
+  },
+  "label": "Measured, dev world",
+  "seed": 42
+}

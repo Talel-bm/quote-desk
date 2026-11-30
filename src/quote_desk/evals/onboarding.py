@@ -59,6 +59,15 @@ def score(folder: Path) -> dict:
         " AND prix_unitaire_cad IS NULL",
         blanks,
     ).fetchone()[0]  # measured in the cleaned table, not copied from the answer key (audit 4a)
+    noticed = {
+        r[0]
+        for sql in (
+            "SELECT key FROM review_queue WHERE \"table\" = 'commandes'",
+            "SELECT key FROM quarantine WHERE \"table\" = 'commandes'",
+            "SELECT key FROM audit WHERE \"table\" = 'commandes'",
+        )
+        for r in db.execute(sql)
+    }  # anything Foundation did with the row: reviewed, quarantined or changed
     db.close()
     planted = truth["planted"]
 
@@ -82,6 +91,11 @@ def score(folder: Path) -> dict:
         "orphan_order_in_review": planted["orphan_order"] in review,
         "blank_prices_left_for_forge": int(still_blank),
         "blank_prices_planted": len(blanks),
+        # Step 4d kinds the drafted contract has no rule for yet (Step 5): measured as is.
+        "usd_orders_noticed": sum(k in noticed for k in planted.get("usd_orders", [])),
+        "usd_orders_planted": len(planted.get("usd_orders", [])),
+        "late_entries_noticed": sum(k in noticed for k in planted.get("late_entries", [])),
+        "late_entries_planted": len(planted.get("late_entries", [])),
         "shared_clients": {
             "found": len(found),
             "right": right,
